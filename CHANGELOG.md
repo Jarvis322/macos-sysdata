@@ -5,6 +5,13 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.13.4 — 2026-11-29
+
+- **Spotify downloads are no longer marked safe.** The Spotify row was
+  offered as a cache that is safe to empty, but the same folder is
+  where Spotify keeps downloaded songs and podcasts by default. It now
+  asks first and says the downloads go with it (#32).
+
 ## v1.13.3 — 2026-11-24
 
 - **Hard-linked files are counted once.** Every link to a file reports
