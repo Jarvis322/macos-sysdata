@@ -55,7 +55,7 @@ struct VirtualMachineProbe: StorageProbe {
 /// Apps that keep multi-gigabyte caches outside ~/Library/Caches, where the
 /// generic scan would only see the parent folder.
 struct AppCacheProbe: StorageProbe {
-    private struct Entry {
+    struct Entry {
         let id: String
         let name: String
         let path: String
@@ -63,7 +63,7 @@ struct AppCacheProbe: StorageProbe {
         let safety: Safety
     }
 
-    private static let entries: [Entry] = [
+    static let entries: [Entry] = [
         Entry(id: "slack", name: "Slack cache", path: "Library/Application Support/Slack/Cache",
               detail: "Message and file previews. Rebuilt as you use Slack.", safety: .safe),
         Entry(id: "slack-sw", name: "Slack service worker cache", path: "Library/Application Support/Slack/Service Worker/CacheStorage",
@@ -74,8 +74,12 @@ struct AppCacheProbe: StorageProbe {
               detail: "Rebuilt as you use Teams.", safety: .safe),
         Entry(id: "zoom", name: "Zoom data", path: "Library/Application Support/zoom.us",
               detail: "Update packages and logs. Zoom re-downloads what it needs.", safety: .review),
-        Entry(id: "spotify", name: "Spotify cache", path: "Library/Application Support/Spotify/PersistentCache",
-              detail: "Streamed audio cache. Downloaded playlists are kept elsewhere.", safety: .safe),
+        // Storage inside it is also Spotify's default "Offline storage
+        // location": downloaded songs and podcasts sit next to the streamed
+        // cache, in the same encrypted files, so the two cannot be told apart
+        // (#32).
+        Entry(id: "spotify", name: "Spotify cache and downloads", path: "Library/Application Support/Spotify/PersistentCache",
+              detail: "Streamed audio and downloaded songs. Downloads have to be downloaded again.", safety: .review),
         Entry(id: "safari", name: "Safari cache", path: "Library/Containers/com.apple.Safari/Data/Library/Caches",
               detail: "Page cache. History and logins stay.", safety: .safe),
         Entry(id: "adobe-media", name: "Adobe media cache", path: "Library/Application Support/Adobe/Common/Media Cache Files",
