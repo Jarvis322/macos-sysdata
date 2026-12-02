@@ -102,6 +102,17 @@
   h1 .quiet { color: var(--mystery); }
   .lede { font-size: clamp(18px, 2.2vw, 21px); color: var(--soft); max-width: 36em; margin: 26px 0 0; }
 
+  /* The 3D figure: the same block, pulled apart into its layers. Desktop
+     only; on a phone the bar below tells the story by itself. */
+  .hero-art { display: none; }
+  @media (min-width: 960px) {
+    .hero-head { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 32px; align-items: center; }
+    .hero-head h1 { font-size: clamp(48px, 5.4vw, 64px); }
+    .hero-art { display: block; position: relative; height: 400px; margin: -24px -28px -24px 0; opacity: 0; transition: opacity .8s ease; }
+    .hero-art.ready { opacity: 1; }
+    .hero-art canvas { display: block; width: 100%; height: 100%; }
+  }
+
   /* The storage bar */
   .storage { min-width: 0; margin: 54px 0 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: 18px; padding: 26px 26px 22px; }
   .storage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 14px; }
@@ -139,6 +150,8 @@
     opacity: 0; animation: fade-in .5s ease forwards; animation-delay: calc(1.3s + var(--i) * 0.09s);
   }
   .parts i { width: 12px; height: 12px; border-radius: 3px; background: var(--c); transform: translateY(1px); }
+  .parts li { margin: 0 -8px; padding-inline: 8px; transition: background-color .2s ease; border-radius: 6px; }
+  .parts li.lit { background: color-mix(in srgb, var(--c) 12%, transparent); animation: none; opacity: 1; }
   .parts em { font-style: normal; color: var(--soft); font-size: 14px; }
   .parts b { font-weight: 600; }
   .note { color: var(--soft); font-size: 14px; margin: 16px 0 0; }
@@ -293,8 +306,13 @@
 
   <main>
     <div class="hero">
-      <h1>macOS calls it System Data. <span class="quiet">This app opens it.</span></h1>
-      <p class="lede">Storage settings puts everything it cannot name into one grey bar. System Data Unpacked shows what is inside — simulators, Xcode builds, package caches, AI models, backups — and lets you delete it item by item, or shrink it without deleting anything, with every command shown first.</p>
+      <div class="hero-head">
+        <div>
+          <h1>macOS calls it System Data. <span class="quiet">This app opens it.</span></h1>
+          <p class="lede">Storage settings puts everything it cannot name into one grey bar. System Data Unpacked shows what is inside — simulators, Xcode builds, package caches, AI models, backups — and lets you delete it item by item, or shrink it without deleting anything, with every command shown first.</p>
+        </div>
+        <div class="hero-art" id="hero-art"></div>
+      </div>
 
       <figure class="storage" aria-labelledby="storage-caption">
         <div class="storage-head">
@@ -494,6 +512,24 @@
       });
     });
   });
+</script>
+<script type="module">
+  // The 3D figure loads after everything else, and only where it can be
+  // seen: a wide window, with WebGL. Without it the page is complete.
+  const art = document.getElementById("hero-art");
+  const wide = matchMedia("(min-width: 960px)");
+  const webgl = (() => {
+    try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
+  })();
+  let started = false;
+  function start() {
+    if (started || !wide.matches || !webgl) return;
+    started = true;
+    const load = () => import("./hero-scene.js").then((scene) => scene.mount(art)).catch(() => {});
+    "requestIdleCallback" in window ? requestIdleCallback(load, { timeout: 1500 }) : setTimeout(load, 200);
+  }
+  if (document.readyState === "complete") start(); else addEventListener("load", start, { once: true });
+  wide.addEventListener("change", start);
 </script>
 </body>
 </html>
