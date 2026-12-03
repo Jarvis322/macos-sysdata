@@ -5,6 +5,15 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.14.0 — 2026-12-03
+
+- **Shrink is easier to find.** Shrinking a folder without deleting it
+  was offered only on rows folded inside their categories, as a small
+  icon beside the trash can. A card under the overview now says how
+  much can be stored compressed, and **Show** lists just those items
+  with their categories opened. On wide rows the button now reads
+  **Shrink**.
+
 ## v1.13.4 — 2026-11-29
 
 - **Spotify downloads are no longer marked safe.** The Spotify row was
