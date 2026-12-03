@@ -150,8 +150,14 @@
     opacity: 0; animation: fade-in .5s ease forwards; animation-delay: calc(1.3s + var(--i) * 0.09s);
   }
   .parts i { width: 12px; height: 12px; border-radius: 3px; background: var(--c); transform: translateY(1px); }
-  .parts li { margin: 0 -8px; padding-inline: 8px; transition: background-color .2s ease; border-radius: 6px; }
-  .parts li.lit { background: color-mix(in srgb, var(--c) 12%, transparent); animation: none; opacity: 1; }
+  /* The row the 3D figure points at. The tint sits on a layer of its own so
+     the row keeps its fade-in animation and its straight bottom rule. */
+  .parts li { position: relative; isolation: isolate; }
+  .parts li::before {
+    content: ""; position: absolute; inset: 0 -8px; z-index: -1; border-radius: 6px;
+    background: color-mix(in srgb, var(--c) 12%, transparent); opacity: 0; transition: opacity .2s ease;
+  }
+  .parts li.lit::before { opacity: 1; }
   .parts em { font-style: normal; color: var(--soft); font-size: 14px; }
   .parts b { font-weight: 600; }
   .note { color: var(--soft); font-size: 14px; margin: 16px 0 0; }

@@ -33,11 +33,18 @@ const START_MS = 900;
 const STEP_MS = 90;
 const UNPACK_MS = 900;
 
+// Screen-right as seen from the camera, so a drawer slides out beside the
+// stack rather than over the layer below it.
+const DRAWER = { x: 0.8 * 0.42, z: -0.6 * 0.42 };
+
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const clamp01 = (t) => Math.min(Math.max(t, 0), 1);
 
 export function mount(container) {
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  // The figure unpacks with the bar below when it arrives in time. Loaded
+  // later than that, it unpacks on arrival instead of appearing already open.
+  const start = Math.max(START_MS, performance.now() + 300);
   const darkScheme = matchMedia("(prefers-color-scheme: dark)");
 
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
@@ -189,7 +196,7 @@ export function mount(container) {
     let moving = false;
 
     layers.forEach((layer, i) => {
-      const target = still ? 1 : clamp01((now - START_MS - i * STEP_MS) / UNPACK_MS);
+      const target = still ? 1 : clamp01((now - start - i * STEP_MS) / UNPACK_MS);
       if (target < 1) moving = true;
       const p = easeOut(target);
       const liftTarget = i === hovered ? 1 : 0;
@@ -199,9 +206,10 @@ export function mount(container) {
       const mesh = layer.mesh;
       mesh.position.y = layer.packedY + (layer.unpackedY - layer.packedY) * p;
       mesh.rotation.y = layer.yaw * p;
-      // A hovered layer slides out towards the reader like a drawer.
-      mesh.position.x = layer.lift * 0.32;
-      mesh.position.z = layer.lift * 0.32;
+      // A hovered layer slides out sideways like a drawer. Towards the reader
+      // it would cover the thin layer under it.
+      mesh.position.x = layer.lift * DRAWER.x;
+      mesh.position.z = layer.lift * DRAWER.z;
       layer.material.color.copy(layer.grey).lerp(layer.color, p);
       layer.material.emissive.copy(layer.color).multiplyScalar(layer.lift * 0.12);
     });
