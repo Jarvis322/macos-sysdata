@@ -14115,6 +14115,214 @@
           }
         }
       }
+    },
+    "Shrink": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Küçült"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verkleinern"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réduire"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reducir"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "縮小"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "축소"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжать"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩"
+          }
+        }
+      }
+    },
+    "Show": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Göster"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzeigen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보기"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示"
+          }
+        }
+      }
+    },
+    "Only what can be shrunk is listed. Press Shrink on a row to store it compressed.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca küçültülebilenler listeleniyor. Sıkıştırılmış saklamak için satırdaki Küçült'e bas."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur was sich verkleinern lässt, wird angezeigt. Klicke in einer Zeile auf „Verkleinern“, um sie komprimiert zu speichern."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seul ce qui peut être réduit est affiché. Cliquez sur Réduire dans une ligne pour la stocker compressée."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se muestra lo que se puede reducir. Pulsa Reducir en una fila para guardarla comprimida."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "縮小できるものだけを表示しています。行の「縮小」を押すと圧縮して保存します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "축소할 수 있는 항목만 표시합니다. 행의 축소를 누르면 압축해서 저장합니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показано только то, что можно сжать. Нажмите «Сжать» в строке, чтобы хранить её в сжатом виде."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只列出可以压缩的项目。点按某一行的“压缩”即可将其压缩存储。"
+          }
+        }
+      }
+    },
+    "%@ here can be stored compressed, often at about half the size. Nothing is deleted.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buradaki %@ sıkıştırılmış saklanabilir, çoğu zaman yaklaşık yarı boyutta. Hiçbir şey silinmez."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ davon lassen sich komprimiert speichern, oft mit etwa der halben Größe. Nichts wird gelöscht."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ peuvent être stockés compressés ici, souvent à environ la moitié de la taille. Rien n’est supprimé."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de aquí se pueden guardar comprimidos, a menudo a la mitad de tamaño. No se elimina nada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここにある %@ は圧縮して保存でき、多くの場合サイズは約半分になります。何も削除されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기의 %@를 압축해서 저장할 수 있으며, 보통 크기가 절반 정도로 줄어듭니다. 아무것도 삭제되지 않습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ здесь можно хранить в сжатом виде, часто примерно вдвое меньше. Ничего не удаляется."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里的 %@ 可以压缩存储，通常只占约一半空间。不会删除任何内容。"
+          }
+        }
+      }
     }
   }
 }

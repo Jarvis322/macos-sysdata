@@ -10,6 +10,7 @@
 "%@ free on disk" = "diskte %@ boş";
 "%@ free · %@ of safe items can go now" = "%@ boş · %@ güvenli öğe şimdi silinebilir";
 "%@ grew %@ beyond its recent size." = "%@ son dönem boyutunun %@ üstüne çıktı.";
+"%@ here can be stored compressed, often at about half the size. Nothing is deleted." = "Buradaki %@ sıkıştırılmış saklanabilir, çoğu zaman yaklaşık yarı boyutta. Hiçbir şey silinmez.";
 "%@ is already stored compressed." = "%@ zaten sıkıştırılmış olarak saklanıyor.";
 "%@ needs an internet connection to come back." = "%@ geri gelmek için internet bağlantısı gerektirir.";
 "%@ of it belongs to projects nobody has touched in %lld+ days." = "Bunun %1$@ kadarı %2$lld+ gündür dokunulmamış projelere ait.";
@@ -167,6 +168,7 @@
 "Once a week, if System Data has grown, a notification says by how much and what grew most. Nothing leaves your Mac." = "Haftada bir, Sistem Verileri büyüdüyse ne kadar ve en çok neyin büyüdüğünü bir bildirim söyler. Hiçbir şey Mac'inden çıkmaz.";
 "One grant covers everything. Until then this scan leaves the protected places alone — app containers, Desktop, Documents, Music, Photos — rather than asking about them one app at a time, so what you see below is incomplete. Add System Data Unpacked in the settings pane, then reopen the app." = "Tek izin hepsini kapsar. O zamana kadar bu tarama korumalı yerlere dokunmuyor — uygulama konteynerleri, Masaüstü, Belgeler, Müzik, Fotoğraflar — tek tek izin sormaktansa; yani aşağıda gördüğün eksik. Ayarlar bölmesinden System Data Unpacked'ı ekle, sonra uygulamayı yeniden aç.";
 "Only the safe items are selected; the rest is yours to choose." = "Yalnızca güvenli öğeler seçildi; geri kalanı senin seçimin.";
+"Only what can be shrunk is listed. Press Shrink on a row to store it compressed." = "Yalnızca küçültülebilenler listeleniyor. Sıkıştırılmış saklamak için satırdaki Küçült'e bas.";
 "Open Settings" = "Ayarları Aç";
 "Open System Data Unpacked once to see the numbers here." = "Rakamları burada görmek için Unpacked'ı bir kez aç.";
 "Open Unpacked to see what grew." = "Neyin büyüdüğünü görmek için Unpacked'ı aç.";
@@ -206,12 +208,14 @@
 "Selects the least worrying items that add up to this much. Nothing is deleted until you confirm." = "Toplamı bu kadar eden, en az endişe verici öğeleri seçer. Sen onaylamadan hiçbir şey silinmez.";
 "Settings" = "Ayarlar";
 "Shared & other users" = "Paylaşılan ve diğer kullanıcılar";
+"Show" = "Göster";
 "Show all" = "Tümünü göster";
 "Show exactly what runs" = "Tam olarak ne çalışacağını göster";
 "Show in Finder" = "Finder'da göster";
 "Show in menu bar" = "Menü çubuğunda göster";
 "Show largest entries" = "En büyük girdileri göster";
 "Show the commands that run as administrator" = "Yönetici olarak çalışacak komutları göster";
+"Shrink" = "Küçült";
 "Shrink %@ without deleting" = "%@ öğesini silmeden küçült";
 "Shrink without deleting" = "Silmeden küçült";
 "Shut down simulators at power off" = "Kapanışta simülatörleri kapat";

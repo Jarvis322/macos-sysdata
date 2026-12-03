@@ -68,6 +68,19 @@ final class ScanModel {
             selectionAnchorID = nil
         }
     }
+    /// Narrows the list to the items Shrink is offered for. Shrink lives on
+    /// the rows, and the rows start folded inside their categories, so
+    /// without this the one way to keep files and still get space back was
+    /// out of sight. Turning it on opens the categories that hold them.
+    var showsOnlyShrinkable = false {
+        didSet {
+            guard showsOnlyShrinkable != oldValue else { return }
+            selectionAnchorID = nil
+            if showsOnlyShrinkable {
+                collapsedCategories.subtract(shrinkableItems.map(\.category))
+            }
+        }
+    }
     /// Where a shift-click measures its range from.
     private var selectionAnchorID: String?
     /// What previous scans and deletions recorded. Read once per scan rather
@@ -232,7 +245,14 @@ final class ScanModel {
     /// in the header and the menu bar stay on `visibleItems`, because they
     /// answer "how much System Data is there", not "what am I looking at".
     var listedItems: [StorageItem] {
-        visibleItems.filter { $0.matches(filter: filterText) }
+        visibleItems.filter {
+            $0.matches(filter: filterText) && (!showsOnlyShrinkable || canShrink($0))
+        }
+    }
+
+    /// The visible items Shrink is offered for, largest first.
+    var shrinkableItems: [StorageItem] {
+        visibleItems.filter(canShrink).sorted { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
     }
 
     /// What the person can actually see: listed, and not inside a category
@@ -589,6 +609,7 @@ final class ScanModel {
             errorMessage = nil
             selectedIDs = []
             filterText = ""
+            showsOnlyShrinkable = false
             selectionAnchorID = nil
         }
         // Folded on the first scan only. Folding on every scan would close
@@ -1000,6 +1021,8 @@ final class ScanModel {
             UserDefaults.standard.set(shrunkDates, forKey: Self.shrunkKey)
             // The row no longer offers Shrink, and its size may have changed.
             forgetRowFacts()
+            // A list narrowed to what can be shrunk would now be empty.
+            if showsOnlyShrinkable, shrinkableItems.isEmpty { showsOnlyShrinkable = false }
         }
         if saved > 0, let before = item.sizeBytes {
             let after = max(before - saved, 0)

@@ -10,6 +10,7 @@
 "%@ free on disk" = "%@ free on disk";
 "%@ free · %@ of safe items can go now" = "%@ free · %@ of safe items can go now";
 "%@ grew %@ beyond its recent size." = "%@ grew %@ beyond its recent size.";
+"%@ here can be stored compressed, often at about half the size. Nothing is deleted." = "%@ here can be stored compressed, often at about half the size. Nothing is deleted.";
 "%@ is already stored compressed." = "%@ is already stored compressed.";
 "%@ needs an internet connection to come back." = "%@ needs an internet connection to come back.";
 "%@ of it belongs to projects nobody has touched in %lld+ days." = "%@ of it belongs to projects nobody has touched in %lld+ days.";
@@ -167,6 +168,7 @@
 "Once a week, if System Data has grown, a notification says by how much and what grew most. Nothing leaves your Mac." = "Once a week, if System Data has grown, a notification says by how much and what grew most. Nothing leaves your Mac.";
 "One grant covers everything. Until then this scan leaves the protected places alone — app containers, Desktop, Documents, Music, Photos — rather than asking about them one app at a time, so what you see below is incomplete. Add System Data Unpacked in the settings pane, then reopen the app." = "One grant covers everything. Until then this scan leaves the protected places alone — app containers, Desktop, Documents, Music, Photos — rather than asking about them one app at a time, so what you see below is incomplete. Add System Data Unpacked in the settings pane, then reopen the app.";
 "Only the safe items are selected; the rest is yours to choose." = "Only the safe items are selected; the rest is yours to choose.";
+"Only what can be shrunk is listed. Press Shrink on a row to store it compressed." = "Only what can be shrunk is listed. Press Shrink on a row to store it compressed.";
 "Open Settings" = "Open Settings";
 "Open System Data Unpacked once to see the numbers here." = "Open System Data Unpacked once to see the numbers here.";
 "Open Unpacked to see what grew." = "Open Unpacked to see what grew.";
@@ -206,12 +208,14 @@
 "Selects the least worrying items that add up to this much. Nothing is deleted until you confirm." = "Selects the least worrying items that add up to this much. Nothing is deleted until you confirm.";
 "Settings" = "Settings";
 "Shared & other users" = "Shared & other users";
+"Show" = "Show";
 "Show all" = "Show all";
 "Show exactly what runs" = "Show exactly what runs";
 "Show in Finder" = "Show in Finder";
 "Show in menu bar" = "Show in menu bar";
 "Show largest entries" = "Show largest entries";
 "Show the commands that run as administrator" = "Show the commands that run as administrator";
+"Shrink" = "Shrink";
 "Shrink %@ without deleting" = "Shrink %@ without deleting";
 "Shrink without deleting" = "Shrink without deleting";
 "Shut down simulators at power off" = "Shut down simulators at power off";

@@ -472,7 +472,7 @@ struct MenuView: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.listedItems.isEmpty, !model.filterText.isEmpty {
+        if model.listedItems.isEmpty, !model.filterText.isEmpty || model.showsOnlyShrinkable {
             VStack(spacing: 8) {
                 Spacer()
                 Image(systemName: "magnifyingglass")
@@ -480,8 +480,11 @@ struct MenuView: View {
                     .foregroundStyle(.secondary)
                 Text(L("No item matches"))
                     .foregroundStyle(.secondary)
-                Button(L("Clear")) { model.filterText = "" }
-                    .controlSize(.small)
+                Button(L("Clear")) {
+                    model.filterText = ""
+                    model.showsOnlyShrinkable = false
+                }
+                .controlSize(.small)
                 Spacer()
             }
             .frame(maxWidth: .infinity)
@@ -509,6 +512,10 @@ struct MenuView: View {
                     .padding(.top, 8)
                 if let plan = model.activeSpacePlan {
                     spacePlanCard(plan)
+                        .padding(.horizontal, 16)
+                }
+                if !model.isScanning, !listsByProject {
+                    shrinkCard
                         .padding(.horizontal, 16)
                 }
                 ModeSwitch(byProject: $listsByProject)
@@ -573,6 +580,34 @@ struct MenuView: View {
         ) {
             Button(L("Clear")) { model.clearSelection() }
                 .controlSize(.small)
+        }
+    }
+
+    /// Points at Shrink, the alternative to deleting: it is offered on rows
+    /// that start folded away, and a delete-only list does not invite anyone
+    /// to look for a way to keep their files.
+    @ViewBuilder
+    private var shrinkCard: some View {
+        let shrinkable = model.shrinkableItems
+        if model.showsOnlyShrinkable {
+            NoticeCard(
+                symbol: "arrow.down.right.and.arrow.up.left", tint: .accentColor,
+                title: L("Shrink without deleting"),
+                message: L("Only what can be shrunk is listed. Press Shrink on a row to store it compressed.")
+            ) {
+                Button(L("Show all")) { model.showsOnlyShrinkable = false }
+                    .controlSize(.small)
+            }
+        } else if !shrinkable.isEmpty {
+            let bytes = shrinkable.reduce(Int64(0)) { $0 + ($1.sizeBytes ?? 0) }
+            NoticeCard(
+                symbol: "arrow.down.right.and.arrow.up.left", tint: .accentColor,
+                title: L("Shrink without deleting"),
+                message: L("%@ here can be stored compressed, often at about half the size. Nothing is deleted.", bytes.byteString)
+            ) {
+                Button(L("Show")) { model.showsOnlyShrinkable = true }
+                    .controlSize(.small)
+            }
         }
     }
 

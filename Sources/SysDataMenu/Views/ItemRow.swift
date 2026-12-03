@@ -421,11 +421,10 @@ struct ItemRow: View {
                 // alternative to the delete beside it, and nobody looks for
                 // a way to keep files on a row that only offers to delete.
                 if let onShrink {
-                    RowAction(
-                        symbol: "arrow.down.right.and.arrow.up.left",
+                    ShrinkAction(
+                        compact: compactBadge,
                         label: L("Shrink %@ without deleting", item.name),
                         help: L("Stores these files compressed, the way macOS stores its own. Nothing is deleted and everything opens as before."),
-                        tint: Color.accentColor,
                         action: onShrink
                     )
                 }
@@ -491,6 +490,46 @@ private struct RowAction: View {
     }
 }
 
+
+/// Shrink, spelled out: an icon alone read as one more of the row's controls,
+/// and nobody went looking for a way to keep their files.
+private struct ShrinkAction: View {
+    /// In a narrow list the word goes, as the safety chip's does, so the
+    /// item's name keeps the room. The tinted capsule still marks it.
+    let compact: Bool
+    let label: String
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Label(L("Shrink"), systemImage: "arrow.down.right.and.arrow.up.left")
+            .labelStyle(ShrinkLabelStyle(compact: compact))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(Color.accentColor.opacity(0.14), in: Capsule())
+            .fixedSize()
+            .contentShape(Capsule())
+            .onTapGesture(perform: action)
+            .help(help)
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+    }
+}
+
+private struct ShrinkLabelStyle: LabelStyle {
+    let compact: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            if !compact { configuration.title }
+        }
+    }
+}
 
 /// Adds a named accessibility action only when the row can do it, so a row of
 /// a file does not announce a breakdown it cannot show.
