@@ -65,7 +65,7 @@ hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$dmg" >/dev
 check_image() {
   codesign --verify --deep --strict "$mount/$app_name.app" &&
   [ -d "$mount/$name.app" ] &&
-  GetFileInfo -a "$mount/$name.app" | grep -q V &&
+  grep -q V <<<"$(GetFileInfo -a "$mount/$name.app")" &&
   [ "$(readlink "$mount/Applications")" = "/Applications" ] &&
   [ -f "$mount/.background.tiff" ]
 }
