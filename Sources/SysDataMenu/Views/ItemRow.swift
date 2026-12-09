@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
 
-struct ItemRow: View {
+struct ItemRow: View, Equatable {
     let item: StorageItem
+    /// Precomputed age in whole days so body redraws skip Calendar math.
+    let idleDays: Int?
     /// Whether the folder can be opened here. Worked out once by the model:
     /// asking the disk while the row is built made every redraw a filesystem
     /// call.
@@ -21,8 +23,26 @@ struct ItemRow: View {
     let onToggle: (Bool) -> Void
     let onDelete: () -> Void
     let onHide: () -> Void
+    let canShrink: Bool
     /// Set when the row can be shrunk instead of deleted.
     var onShrink: (() -> Void)?
+
+    nonisolated static func == (lhs: ItemRow, rhs: ItemRow) -> Bool {
+        lhs.item.id == rhs.item.id
+            && lhs.item.name == rhs.item.name
+            && lhs.item.detail == rhs.item.detail
+            && lhs.item.sizeBytes == rhs.item.sizeBytes
+            && lhs.item.safety == rhs.item.safety
+            && lhs.item.action.isManual == rhs.item.action.isManual
+            && lhs.idleDays == rhs.idleDays
+            && lhs.canExpand == rhs.canExpand
+            && lhs.canShrink == rhs.canShrink
+            && lhs.compactBadge == rhs.compactBadge
+            && lhs.change == rhs.change
+            && lhs.trend == rhs.trend
+            && lhs.isBusy == rhs.isBusy
+            && lhs.isSelected == rhs.isSelected
+    }
 
     @State private var showsInstructions = false
     @State private var isExpanded = false
@@ -36,8 +56,6 @@ struct ItemRow: View {
     @State private var breakdown: [(url: URL, bytes: Int64)]?
 
     var body: some View {
-        // Asked once for the row instead of by every line that shows an age.
-        let idleDays = item.idleDays
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 10) {
                 checkbox
@@ -65,15 +83,19 @@ struct ItemRow: View {
         .background(rowBackground)
         .onHover { inside in
             hoverTask?.cancel()
-            guard inside else {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
-                    isHovered = false
+            hoverTask = nil
+            guard inside, !CardHover.isScrolling else {
+                if isHovered {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                        isHovered = false
+                    }
                 }
                 return
             }
+            guard !isHovered else { return }
             hoverTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(60))
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, !CardHover.isScrolling else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
                     isHovered = true
                 }
@@ -110,36 +132,20 @@ struct ItemRow: View {
 
     /// Drawn rather than a `Toggle`: a native checkbox is an AppKit view, and
     /// a list of rows each carrying one put hundreds of them inside the
-    /// scroll view. A `Canvas` keeps the box and its tick in one layer.
+    /// scroll view. Pure vector shapes avoid both AppKit controls and per-row
+    /// `Canvas` surfaces.
     private var checkbox: some View {
-        Canvas { context, size in
-            let box = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
-            let shape = Path(roundedRect: box, cornerRadius: 3.5)
-            if isSelected {
-                context.fill(shape, with: .color(.accentColor))
-                var tick = Path()
-                tick.move(to: CGPoint(x: size.width * 0.24, y: size.height * 0.52))
-                tick.addLine(to: CGPoint(x: size.width * 0.43, y: size.height * 0.70))
-                tick.addLine(to: CGPoint(x: size.width * 0.78, y: size.height * 0.31))
-                context.stroke(
-                    tick, with: .color(.white),
-                    style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)
-                )
-            } else {
-                context.stroke(shape, with: .color(.secondary.opacity(0.55)), lineWidth: 1)
-            }
-        }
-        .frame(width: 14, height: 14)
-        .contentShape(Rectangle())
-        .opacity(item.action.isManual ? 0 : 1)
-        .allowsHitTesting(!item.action.isManual && !isBusy)
-        .onTapGesture { onToggle(!isSelected) }
-        .padding(.top, 2)
-        .accessibilityElement()
-        .accessibilityLabel(L("Select %@", item.name))
-        .accessibilityValue(isSelected ? L("Selected") : L("Not selected"))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onToggle(!isSelected) }
+        CheckBoxGlyph(isChecked: isSelected)
+            .contentShape(Rectangle())
+            .opacity(item.action.isManual ? 0 : 1)
+            .allowsHitTesting(!item.action.isManual && !isBusy)
+            .onTapGesture { onToggle(!isSelected) }
+            .padding(.top, 2)
+            .accessibilityElement()
+            .accessibilityLabel(L("Select %@", item.name))
+            .accessibilityValue(isSelected ? L("Selected") : L("Not selected"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onToggle(!isSelected) }
     }
 
     private func details(idleDays: Int?) -> some View {
@@ -158,18 +164,17 @@ struct ItemRow: View {
                     idleBadge(idle)
                 }
             }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                if !isIdleProject, let idle {
-                    // Only appears past a fortnight, so it marks the rows
-                    // where age is the deciding fact rather than repeating
-                    // "in use" on every line.
-                    Text(idle)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.tertiary)
-                    Text("·")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
+            if !isIdleProject, let idle {
+                // Only appears past a fortnight, so it marks the rows
+                // where age is the deciding fact rather than repeating
+                // "in use" on every line. Composed as a single `Text`
+                // rather than an `HStack(alignment: .firstTextBaseline)` so
+                // layout never runs explicit-alignment queries across rows.
+                Text("\(Text(idle).font(.caption.weight(.medium)).foregroundStyle(.tertiary)) \(Text("·").foregroundStyle(.tertiary)) \(Text(item.detail))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            } else {
                 Text(item.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -305,7 +310,6 @@ struct ItemRow: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 1.5)
         .background(badgeColor.opacity(0.16), in: Capsule())
-        .overlay { Capsule().strokeBorder(badgeColor.opacity(0.25), lineWidth: 0.5) }
         .foregroundStyle(badgeColor)
         .fixedSize()
         .accessibilityElement(children: .ignore)

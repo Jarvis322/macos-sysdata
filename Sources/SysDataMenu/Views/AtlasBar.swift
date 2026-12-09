@@ -7,9 +7,11 @@ import SwiftUI
 /// big, and how much of it is safe to take. The colours are the badges' own,
 /// so green means Safe here exactly as it does on a row.
 ///
-/// Drawn in one `Canvas`. As six stacked shapes it was six layer-backed views
-/// per category, and a folded list is mostly these cards.
-struct AtlasBar: View {
+/// Built with a custom `Layout` and vector fills rather than `Canvas`: each
+/// `Canvas` inside a `ScrollView` allocates a RenderBox image-queue surface
+/// (`RBImageQueueLayer`), and updating 14 of them while scrolling or scanning
+/// stalls the main thread inside `RB::SurfacePool::wait_image_queue`.
+struct AtlasBar: View, Equatable {
     let safe: Int64
     let review: Int64
     let manual: Int64
@@ -17,39 +19,80 @@ struct AtlasBar: View {
     let scale: Int64
 
     var body: some View {
-        Canvas { context, size in
-            let total = safe + review + manual
-            let length = size.width * CGFloat(total) / CGFloat(max(scale, 1))
-            let track = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2)
-            context.fill(track, with: .color(.secondary.opacity(0.14)))
-            guard total > 0, length > 0 else { return }
+        let total = safe + review + manual
+        let filledFraction: CGFloat = total > 0
+            ? min(max(CGFloat(total) / CGFloat(max(scale, 1)), 0), 1)
+            : 0
+        let safeFraction: CGFloat = total > 0 ? CGFloat(safe) / CGFloat(total) : 0
+        let reviewFraction: CGFloat = total > 0 ? CGFloat(review) / CGFloat(total) : 0
+        let manualFraction: CGFloat = total > 0 ? CGFloat(manual) / CGFloat(total) : 0
 
-            context.drawLayer { layer in
-                layer.clip(to: track)
-                var x: CGFloat = 0
-                for (bytes, color) in [(safe, Color.green), (review, Color.orange), (manual, Color.secondary)] {
-                    let width = length * CGFloat(bytes) / CGFloat(total)
-                    guard width > 0 else { continue }
-                    let rect = CGRect(x: x, y: 0, width: width, height: size.height)
-                    layer.fill(
-                        Path(rect),
-                        with: .linearGradient(
-                            Gradient(colors: [color.opacity(0.92), color]),
-                            startPoint: CGPoint(x: rect.midX, y: 0),
-                            endPoint: CGPoint(x: rect.midX, y: size.height)
-                        )
-                    )
-                    x += width
+        ZStack(alignment: .leading) {
+            Capsule()
+                .fill(.secondary.opacity(0.14))
+            if filledFraction > 0 {
+                AtlasSegmentsLayout(
+                    filledFraction: filledFraction,
+                    safeFraction: safeFraction,
+                    reviewFraction: reviewFraction,
+                    manualFraction: manualFraction
+                ) {
+                    segmentFill(.green)
+                    segmentFill(.orange)
+                    segmentFill(.secondary)
+                    // A highlight along the top edge, so the bar has the same
+                    // light from above as the icons.
+                    Capsule()
+                        .fill(.white.opacity(0.22))
                 }
-                // A highlight along the top edge, so the bar has the same
-                // light from above as the icons.
-                let highlight = Path(roundedRect: CGRect(x: 0, y: 0.5, width: length, height: 1.5), cornerRadius: 0.75)
-                layer.fill(highlight, with: .color(.white.opacity(0.22)))
+                .clipShape(Capsule())
             }
         }
         .frame(height: 6)
         .accessibilityElement()
         .accessibilityLabel(L("%@ safe · %@ to review · %@ manual",
                               safe.byteString, review.byteString, manual.byteString))
+    }
+
+    private func segmentFill(_ color: Color) -> some View {
+        LinearGradient(
+            colors: [color.opacity(0.92), color],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+}
+
+private struct AtlasSegmentsLayout: Layout {
+    let filledFraction: CGFloat
+    let safeFraction: CGFloat
+    let reviewFraction: CGFloat
+    let manualFraction: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 6)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 4 else { return }
+        let length = bounds.width * filledFraction
+        let safeWidth = length * safeFraction
+        let reviewWidth = length * reviewFraction
+        let manualWidth = length * manualFraction
+
+        var x = bounds.minX
+        for (index, width) in [(0, safeWidth), (1, reviewWidth), (2, manualWidth)] {
+            subviews[index].place(
+                at: CGPoint(x: x, y: bounds.minY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: width, height: bounds.height)
+            )
+            x += width
+        }
+        subviews[3].place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY + 0.5),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: length, height: min(1.5, bounds.height))
+        )
     }
 }

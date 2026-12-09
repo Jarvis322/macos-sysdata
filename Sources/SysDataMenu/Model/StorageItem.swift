@@ -230,8 +230,12 @@ struct StorageItem: Identifiable, Sendable {
 
     /// Whole days since anything inside changed.
     var idleDays: Int? {
+        idleDays(relativeTo: .now)
+    }
+
+    func idleDays(relativeTo now: Date) -> Int? {
         guard let lastModified else { return nil }
-        return Calendar.current.dateComponents([.day], from: lastModified, to: .now).day.map { max($0, 0) }
+        return Calendar.current.dateComponents([.day], from: lastModified, to: now).day.map { max($0, 0) }
     }
 
     /// Short "untouched for" phrase, or nil when the item is too recent to be

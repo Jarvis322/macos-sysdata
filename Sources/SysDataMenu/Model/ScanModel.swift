@@ -7,13 +7,56 @@ import ServiceManagement
 @MainActor
 @Observable
 final class ScanModel {
-    private(set) var items: [StorageItem] = []
-    private(set) var isScanning = false
+    /// Per-row observable selection and busy flags so ticking one checkbox or
+    /// reclaiming one row only invalidates that row instead of the entire list.
+    @MainActor
+    @Observable
+    final class RowState {
+        var isSelected: Bool
+        var isBusy: Bool
+
+        init(isSelected: Bool, isBusy: Bool) {
+            self.isSelected = isSelected
+            self.isBusy = isBusy
+        }
+    }
+
+    /// Per-category observable fold and header-selection flags so toggling one
+    /// category never invalidates sibling category cards.
+    @MainActor
+    @Observable
+    final class CategoryState {
+        var isCollapsed: Bool
+        var isSelected: Bool
+
+        init(isCollapsed: Bool, isSelected: Bool) {
+            self.isCollapsed = isCollapsed
+            self.isSelected = isSelected
+        }
+    }
+
+    private(set) var items: [StorageItem] = [] {
+        didSet {
+            visibleRevision += 1
+            listRevision += 1
+            syncCategorySelectionStates()
+        }
+    }
+    private(set) var isScanning = false {
+        didSet {
+            if isScanning != oldValue { listRevision += 1 }
+        }
+    }
     private(set) var hasScanned = false
     private(set) var freeBytes: Int64 = DiskSize.freeSpace()
     private(set) var capacityBytes: Int64 = DiskSize.capacity()
     private(set) var reclaimedBytes: Int64 = 0
-    private(set) var busyItemIDs: Set<String> = []
+    private(set) var busyItemIDs: Set<String> = [] {
+        didSet {
+            guard busyItemIDs != oldValue else { return }
+            syncRowBusyStates(oldValue: oldValue)
+        }
+    }
     /// Short description of what the scan is doing right now.
     private(set) var phase = ""
     /// How far through the probes the scan is. The window shows the count
@@ -29,19 +72,41 @@ final class ScanModel {
     private(set) var purgeableBytes: Int64 = DiskSize.purgeableSpace()
     private(set) var lastScan: Date?
     /// Items the user chose not to see again. Persisted; ids are path-based.
-    private(set) var hiddenIDs: Set<String>
+    private(set) var hiddenIDs: Set<String> {
+        didSet {
+            visibleRevision += 1
+            listRevision += 1
+            syncCategorySelectionStates()
+        }
+    }
     /// Answers about a row that need the disk: whether its folder can be
-    /// expanded, and whether it can be shrunk. They used to be worked out
-    /// while the view was built, once per row and per redraw, so a scroll
-    /// that laid rows out again was also making filesystem calls. The disk
-    /// changes between scans far less often than the list redraws.
+    /// expanded, whether it can be shrunk, and its precomputed age in days.
+    /// Precomputed off the main thread during scans so SwiftUI body passes
+    /// never issue filesystem syscalls or Calendar math while scrolling.
     @ObservationIgnored private var rowFacts: [String: RowFacts] = [:]
+    @ObservationIgnored private var rowStates: [String: RowState] = [:]
+    @ObservationIgnored private var categoryStates: [StorageCategory: CategoryState] = [:]
+    @ObservationIgnored private var visibleRevision = 0
+    @ObservationIgnored private var listRevision = 0
+    @ObservationIgnored private var visibleCache: (
+        revision: Int, items: [StorageItem],
+        safe: Int64, review: Int64, manual: Int64, measured: Int64
+    )?
+    @ObservationIgnored private var listedCache: (
+        revision: Int, items: [StorageItem],
+        categories: [(category: StorageCategory, items: [StorageItem], total: Int64)],
+        selectableByCategory: [StorageCategory: [String]],
+        listedSafeIDs: Set<String>
+    )?
     var selectedIDs: Set<String> = [] {
         // A plan ends the moment the selection stops being it. Checking only
         // at read time kept an empty plan ("nothing here can be freed") alive
         // whenever nothing was ticked, so its Clear button did nothing.
         didSet {
+            guard selectedIDs != oldValue else { return }
             if let plan = spacePlan, selectedIDs != Set(plan.items.map(\.id)) { spacePlan = nil }
+            syncRowSelectionStates(oldValue: oldValue)
+            syncCategorySelectionStates()
         }
     }
     /// Narrows the list to matching items. The selection survives it: ticking
@@ -57,6 +122,8 @@ final class ScanModel {
         didSet {
             guard filterText != oldValue else { return }
             selectionAnchorID = nil
+            listRevision += 1
+            syncCategorySelectionStates()
         }
     }
     /// Categories folded shut. It lives here rather than in the view because
@@ -66,6 +133,7 @@ final class ScanModel {
         didSet {
             guard collapsedCategories != oldValue else { return }
             selectionAnchorID = nil
+            syncCategoryCollapsedStates(oldValue: oldValue)
         }
     }
     /// Narrows the list to the items Shrink is offered for. Shrink lives on
@@ -76,6 +144,8 @@ final class ScanModel {
         didSet {
             guard showsOnlyShrinkable != oldValue else { return }
             selectionAnchorID = nil
+            listRevision += 1
+            syncCategorySelectionStates()
             if showsOnlyShrinkable {
                 collapsedCategories.subtract(shrinkableItems.map(\.category))
             }
@@ -88,9 +158,12 @@ final class ScanModel {
     private(set) var history = ScanHistory.load()
     /// Bumped whenever `history` is replaced, so the answers derived from it
     /// can be kept instead of walking the log again for every redraw.
-    @ObservationIgnored private var historyRevision = 0
+    @ObservationIgnored private(set) var historyRevision = 0
+    @ObservationIgnored private(set) var rowFactsRevision = 0
     @ObservationIgnored private var growthCache: (revision: Int, value: [StorageCategory: Int64])?
     @ObservationIgnored private var weeklyChangeCache: (revision: Int, value: Int64?)?
+    @ObservationIgnored private var itemChangeCache: (revision: Int, value: [String: Int64])?
+    @ObservationIgnored private var itemSeriesCache: (revision: Int, value: [String: [Int64]])?
     /// Whether scans and deletions are written down at all. On by default:
     /// the app already knows everything the log holds, and without it the
     /// list cannot say anything about change. Turning it off deletes the file.
@@ -108,7 +181,10 @@ final class ScanModel {
     /// range is how the untouched things get selected, which is safer than a
     /// button that ticks them all on the person's behalf.
     var sortOrder: SortOrder = SortOrder(rawValue: UserDefaults.standard.string(forKey: ScanModel.sortKey) ?? "") ?? .size {
-        didSet { UserDefaults.standard.set(sortOrder.rawValue, forKey: Self.sortKey) }
+        didSet {
+            UserDefaults.standard.set(sortOrder.rawValue, forKey: Self.sortKey)
+            if sortOrder != oldValue { listRevision += 1 }
+        }
     }
     /// Whether the app puts an icon in the menu bar at all. With it off the
     /// app lives in its window, and the Dock is what reopens it.
@@ -185,6 +261,9 @@ final class ScanModel {
     init(scansAutomatically: Bool = true, items: [StorageItem] = []) {
         self.scansAutomatically = scansAutomatically
         self.items = items
+        if !scansAutomatically, !items.isEmpty {
+            hasScanned = true
+        }
         hiddenIDs = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
         if scansAutomatically {
             // Before the first scan measures them as part of their folders.
@@ -229,8 +308,172 @@ final class ScanModel {
         await AutoClean.announce(freed: freed, count: items.count)
     }
 
+    private func ensureVisibleSnapshot() -> (
+        items: [StorageItem], safe: Int64, review: Int64, manual: Int64, measured: Int64
+    ) {
+        // Touch tracked properties so SwiftUI @Observable registers dependencies.
+        let currentItems = items
+        _ = hiddenIDs
+        if let cache = visibleCache, cache.revision == visibleRevision {
+            return (cache.items, cache.safe, cache.review, cache.manual, cache.measured)
+        }
+        var visible: [StorageItem] = []
+        visible.reserveCapacity(currentItems.count)
+        var safe: Int64 = 0
+        var review: Int64 = 0
+        var manual: Int64 = 0
+        for item in currentItems where !isHidden(item) {
+            visible.append(item)
+            let bytes = item.sizeBytes ?? 0
+            switch item.safety {
+            case .safe: safe += bytes
+            case .review: review += bytes
+            case .manual: manual += bytes
+            }
+        }
+        let measured = safe + review + manual
+        visibleCache = (visibleRevision, visible, safe, review, manual, measured)
+        return (visible, safe, review, manual, measured)
+    }
+
+    private func ensureListedSnapshot() -> (
+        items: [StorageItem],
+        categories: [(category: StorageCategory, items: [StorageItem], total: Int64)],
+        selectableByCategory: [StorageCategory: [String]],
+        listedSafeIDs: Set<String>
+    ) {
+        // Touch tracked inputs so SwiftUI @Observable tracks every dependency.
+        let visible = ensureVisibleSnapshot().items
+        let query = filterText
+        let shrinkOnly = showsOnlyShrinkable
+        let order = sortOrder
+        let scanning = isScanning
+        _ = order
+        if let cache = listedCache, cache.revision == listRevision {
+            return (cache.items, cache.categories, cache.selectableByCategory, cache.listedSafeIDs)
+        }
+        let listed: [StorageItem]
+        if query.isEmpty && !shrinkOnly {
+            listed = visible
+        } else {
+            listed = visible.filter {
+                $0.matches(filter: query) && (!shrinkOnly || canShrink($0))
+            }
+        }
+        var buckets: [StorageCategory: [StorageItem]] = [:]
+        var selectableByCategory: [StorageCategory: [String]] = [:]
+        var listedSafeIDs: Set<String> = []
+        for item in listed {
+            buckets[item.category, default: []].append(item)
+            if !item.action.isManual {
+                selectableByCategory[item.category, default: []].append(item.id)
+                if item.safety == .safe {
+                    listedSafeIDs.insert(item.id)
+                }
+            }
+        }
+        var groups: [(category: StorageCategory, items: [StorageItem], total: Int64)] = []
+        groups.reserveCapacity(buckets.count)
+        for category in StorageCategory.allCases {
+            guard let members = buckets[category], !members.isEmpty else { continue }
+            let total = members.reduce(Int64(0)) { $0 + ($1.sizeBytes ?? 0) }
+            groups.append((category, sorted(members), total))
+        }
+        if !scanning {
+            groups = groups.enumerated()
+                .sorted { $0.element.total != $1.element.total ? $0.element.total > $1.element.total : $0.offset < $1.offset }
+                .map(\.element)
+        }
+        listedCache = (listRevision, listed, groups, selectableByCategory, listedSafeIDs)
+        return (listed, groups, selectableByCategory, listedSafeIDs)
+    }
+
+    func rowState(for id: String) -> RowState {
+        if let existing = rowStates[id] { return existing }
+        let state = RowState(
+            isSelected: _selectedIDs.contains(id),
+            isBusy: _busyItemIDs.contains(id)
+        )
+        rowStates[id] = state
+        return state
+    }
+
+    func categoryState(for category: StorageCategory) -> CategoryState {
+        if let existing = categoryStates[category] { return existing }
+        let ids = untrackedSelectableByCategory()[category] ?? []
+        let state = CategoryState(
+            isCollapsed: _collapsedCategories.contains(category),
+            isSelected: !ids.isEmpty && ids.allSatisfy(_selectedIDs.contains)
+        )
+        categoryStates[category] = state
+        return state
+    }
+
+    private func syncRowSelectionStates(oldValue: Set<String>) {
+        guard !rowStates.isEmpty else { return }
+        for id in _selectedIDs where !oldValue.contains(id) {
+            if let state = rowStates[id], !state.isSelected { state.isSelected = true }
+        }
+        for id in oldValue where !_selectedIDs.contains(id) {
+            if let state = rowStates[id], state.isSelected { state.isSelected = false }
+        }
+    }
+
+    private func syncRowBusyStates(oldValue: Set<String>) {
+        guard !rowStates.isEmpty else { return }
+        for id in _busyItemIDs where !oldValue.contains(id) {
+            if let state = rowStates[id], !state.isBusy { state.isBusy = true }
+        }
+        for id in oldValue where !_busyItemIDs.contains(id) {
+            if let state = rowStates[id], state.isBusy { state.isBusy = false }
+        }
+    }
+
+    private func syncCategoryCollapsedStates(oldValue: Set<StorageCategory>) {
+        guard !categoryStates.isEmpty else { return }
+        for cat in _collapsedCategories where !oldValue.contains(cat) {
+            if let state = categoryStates[cat], !state.isCollapsed { state.isCollapsed = true }
+        }
+        for cat in oldValue where !_collapsedCategories.contains(cat) {
+            if let state = categoryStates[cat], state.isCollapsed { state.isCollapsed = false }
+        }
+    }
+
+    private func syncCategorySelectionStates() {
+        guard !categoryStates.isEmpty else { return }
+        let selectable = untrackedSelectableByCategory()
+        for (category, state) in categoryStates {
+            let ids = selectable[category] ?? []
+            let selected = !ids.isEmpty && ids.allSatisfy(_selectedIDs.contains)
+            if state.isSelected != selected { state.isSelected = selected }
+        }
+    }
+
+    /// Computes selectable item IDs per category without touching tracked
+    /// `@Observable` properties so callers inside `categoryState(for:)` or
+    /// `didSet` do not subscribe views to whole-model mutations.
+    private func untrackedSelectableByCategory() -> [StorageCategory: [String]] {
+        if let cache = listedCache, cache.revision == listRevision {
+            return cache.selectableByCategory
+        }
+        let query = _filterText
+        let shrinkOnly = _showsOnlyShrinkable
+        var map: [StorageCategory: [String]] = [:]
+        for item in _items {
+            if _hiddenIDs.contains(item.id) || item.hiddenWith.map(_hiddenIDs.contains) == true {
+                continue
+            }
+            if !query.isEmpty, !item.matches(filter: query) { continue }
+            if shrinkOnly, !canShrink(item) { continue }
+            if !item.action.isManual {
+                map[item.category, default: []].append(item.id)
+            }
+        }
+        return map
+    }
+
     var visibleItems: [StorageItem] {
-        items.filter { !isHidden($0) }
+        ensureVisibleSnapshot().items
     }
 
     private func isHidden(_ item: StorageItem) -> Bool {
@@ -245,9 +488,7 @@ final class ScanModel {
     /// in the header and the menu bar stay on `visibleItems`, because they
     /// answer "how much System Data is there", not "what am I looking at".
     var listedItems: [StorageItem] {
-        visibleItems.filter {
-            $0.matches(filter: filterText) && (!showsOnlyShrinkable || canShrink($0))
-        }
+        ensureListedSnapshot().items
     }
 
     /// The visible items Shrink is offered for, largest first.
@@ -295,17 +536,22 @@ final class ScanModel {
     }
 
     var measuredBytes: Int64 {
-        visibleItems.reduce(0) { $0 + ($1.sizeBytes ?? 0) }
+        ensureVisibleSnapshot().measured
     }
 
     /// What can be freed right now without losing anything.
     var safeBytes: Int64 {
-        bytes(.safe)
+        ensureVisibleSnapshot().safe
     }
 
     /// The listed items' total for one safety level, for the overview bar.
     func bytes(_ safety: Safety) -> Int64 {
-        visibleItems.filter { $0.safety == safety }.reduce(0) { $0 + ($1.sizeBytes ?? 0) }
+        let snap = ensureVisibleSnapshot()
+        switch safety {
+        case .safe: return snap.safe
+        case .review: return snap.review
+        case .manual: return snap.manual
+        }
     }
 
     var selectedItems: [StorageItem] {
@@ -345,7 +591,18 @@ final class ScanModel {
     /// This item's size across the recent scans that knew it, oldest to newest,
     /// for the row's sparkline. Fewer than two points is not a trend.
     func series(for item: StorageItem) -> [Int64] {
-        ScanHistory.series(forItem: item.id, in: history)
+        _ = history
+        if let cache = itemSeriesCache, cache.revision == historyRevision {
+            return cache.value[item.id] ?? []
+        }
+        var map: [String: [Int64]] = [:]
+        for scan in history.scans.suffix(12) {
+            for (id, bytes) in scan.sizes {
+                map[id, default: []].append(bytes)
+            }
+        }
+        itemSeriesCache = (historyRevision, map)
+        return map[item.id] ?? []
     }
 
     /// Full Disk Access is the one grant that covers every folder the scan
@@ -391,23 +648,19 @@ final class ScanModel {
     /// under the header, and ticking it would put it in the next batch delete
     /// unseen.
     func isCategorySelected(_ category: StorageCategory) -> Bool {
-        let selectableIDs = selectableItems(in: category).map(\.id)
+        let selectableIDs = ensureListedSnapshot().selectableByCategory[category] ?? []
         return !selectableIDs.isEmpty && selectableIDs.allSatisfy(selectedIDs.contains)
     }
 
     func categoryHasSelectableItems(_ category: StorageCategory) -> Bool {
-        !selectableItems(in: category).isEmpty
+        !(ensureListedSnapshot().selectableByCategory[category] ?? []).isEmpty
     }
 
     func setSelection(_ category: StorageCategory, selected: Bool) {
-        let ids = Set(selectableItems(in: category).map(\.id))
+        let ids = Set(ensureListedSnapshot().selectableByCategory[category] ?? [])
         if selected { selectedIDs.formUnion(ids) }
         else { selectedIDs.subtract(ids) }
         selectionAnchorID = nil
-    }
-
-    private func selectableItems(in category: StorageCategory) -> [StorageItem] {
-        listedItems.filter { $0.category == category && !$0.action.isManual }
     }
 
     /// Ticks every listed Safe row, revealing the categories that contain
@@ -469,7 +722,7 @@ final class ScanModel {
 
     /// True when another press of "Select safe" would untick rather than tick.
     var everyListedSafeItemIsSelected: Bool {
-        let listedSafeIDs = Set(listedItems.filter { $0.safety == .safe && !$0.action.isManual }.map(\.id))
+        let listedSafeIDs = ensureListedSnapshot().listedSafeIDs
         return !listedSafeIDs.isEmpty && listedSafeIDs.isSubset(of: selectedIDs)
     }
 
@@ -532,23 +785,14 @@ final class ScanModel {
     /// still arriving they keep their fixed order, so headers do not jump
     /// around under the pointer as totals change.
     var categories: [(category: StorageCategory, items: [StorageItem], total: Int64)] {
-        let visible = listedItems
-        let groups = StorageCategory.allCases.compactMap { category -> (category: StorageCategory, items: [StorageItem], total: Int64)? in
-            let members = visible.filter { $0.category == category }
-            guard !members.isEmpty else { return nil }
-            return (category, sorted(members), members.reduce(0) { $0 + ($1.sizeBytes ?? 0) })
-        }
-        guard !isScanning else { return groups }
-        // Ties keep the fixed order, so equal totals do not swap on redraw.
-        return groups.enumerated()
-            .sorted { $0.element.total != $1.element.total ? $0.element.total > $1.element.total : $0.offset < $1.offset }
-            .map(\.element)
+        ensureListedSnapshot().categories
     }
 
     /// Categories that have grown well past their recent size, and by how much.
     /// The same test the growth notification uses, so the list and the
     /// notification never disagree about what is unusual.
     var unusualGrowth: [StorageCategory: Int64] {
+        _ = history
         if let growthCache, growthCache.revision == historyRevision { return growthCache.value }
         let value = Dictionary(uniqueKeysWithValues: ScanHistory.unusualCategoryGrowth(in: history).map {
             ($0.category, $0.growthBytes)
@@ -560,6 +804,7 @@ final class ScanModel {
     /// How much System Data changed since a scan about a week old, or nil when
     /// the history does not reach back that far.
     var weeklyChange: Int64? {
+        _ = history
         if let weeklyChangeCache, weeklyChangeCache.revision == historyRevision {
             return weeklyChangeCache.value
         }
@@ -648,9 +893,10 @@ final class ScanModel {
                 results += batch
                 if !keepsList {
                     let now = Date()
-                    if now.timeIntervalSince(lastListPublish) >= 0.25 {
-                        items = results.filter { !deletedDuringScan.contains($0.id) }
-                        forgetRowFacts()
+                    if now.timeIntervalSince(lastListPublish) >= 0.3 {
+                        let visible = results.filter { !deletedDuringScan.contains($0.id) }
+                        await warmRowFacts(for: visible)
+                        items = visible
                         lastListPublish = now
                     }
                 }
@@ -660,8 +906,9 @@ final class ScanModel {
         }
         // Whatever arrived after the last publish, before the catch-all runs.
         if !keepsList {
-            items = results.filter { !deletedDuringScan.contains($0.id) }
-            forgetRowFacts()
+            let visible = results.filter { !deletedDuringScan.contains($0.id) }
+            await warmRowFacts(for: visible)
+            items = visible
         }
 
         freeBytes = DiskSize.freeSpace()
@@ -675,25 +922,28 @@ final class ScanModel {
         let claimed = results.flatMap(\.claimedURLs)
         let found = (results + (await LargeFolderProbe(claimed: claimed).probe()))
             .filter { !deletedDuringScan.contains($0.id) }
+        await warmRowFacts(for: found)
         items = found
-        forgetRowFacts()
+        let activeIDs = Set(found.map(\.id))
+        rowStates = rowStates.filter { activeIDs.contains($0.key) }
         if keepsList {
             // Only what still exists stays selected.
-            selectedIDs.formIntersection(found.map(\.id))
+            selectedIDs.formIntersection(activeIDs)
             if let anchor = selectionAnchorID, !selectedIDs.contains(anchor) { selectionAnchorID = nil }
         }
         lastScan = .now
 
         if keepsHistory {
-            // Written after the catch-all so the record is the whole picture,
-            // not the two thirds that finished first.
+            // Written and reloaded off the main thread so decoding a large
+            // history.json never stalls scrolling at the end of a scan.
             let measured = items
             let free = freeBytes
-            await Task.detached(priority: .utility) {
+            let updatedLog = await Task.detached(priority: .utility) {
                 ScanHistory.record(measured, freeBytes: free)
+                return ScanHistory.load()
             }.value
             // Switched off while the record was being written: keep it empty.
-            if keepsHistory { setHistory(ScanHistory.load()) }
+            if keepsHistory { setHistory(updatedLog) }
         }
         await LowSpaceAlert.check(freeBytes: freeBytes, reclaimable: safeBytes)
         publishToWidget()
@@ -716,7 +966,22 @@ final class ScanModel {
     /// there is nothing to compare it against. Nil is not zero and must not be
     /// drawn as "no change".
     func change(since previousScan: StorageItem) -> Int64? {
-        ScanHistory.change(forItem: previousScan.id, in: history)
+        _ = history
+        if let cache = itemChangeCache, cache.revision == historyRevision {
+            return cache.value[previousScan.id]
+        }
+        var map: [String: Int64] = [:]
+        if history.scans.count >= 2 {
+            let current = history.scans[history.scans.count - 1]
+            let previous = history.scans[history.scans.count - 2]
+            for (id, now) in current.sizes {
+                if let before = previous.sizes[id] {
+                    map[id] = now - before
+                }
+            }
+        }
+        itemChangeCache = (historyRevision, map)
+        return map[previousScan.id]
     }
 
     func reclaim(_ item: StorageItem) async {
@@ -893,7 +1158,7 @@ final class ScanModel {
 
     // MARK: Shrink
 
-    static let shrinkMinimumBytes: Int64 = 50 * 1_048_576
+    nonisolated static let shrinkMinimumBytes: Int64 = 50 * 1_048_576
 
     /// How long a row's folder must have gone unwritten before Shrink is
     /// offered, or nil when it never is.
@@ -939,11 +1204,13 @@ final class ScanModel {
         }
     }
 
-    /// What the row needs to know about the item on disk, asked once per scan
-    /// rather than once per redraw.
-    private struct RowFacts {
+    /// What the row needs to know about the item on disk, precomputed off the
+    /// main thread during scans so SwiftUI body passes never hit the disk or
+    /// repeat Calendar day-count math on every redraw.
+    private struct RowFacts: Sendable {
         let canExpand: Bool
         let canShrink: Bool
+        let idleDays: Int?
     }
 
     func canShrink(_ item: StorageItem) -> Bool {
@@ -956,14 +1223,33 @@ final class ScanModel {
         facts(for: item).canExpand
     }
 
+    func idleDays(for item: StorageItem) -> Int? {
+        facts(for: item).idleDays
+    }
+
     private func facts(for item: StorageItem) -> RowFacts {
         if let known = rowFacts[item.id] { return known }
-        let facts = RowFacts(
-            canExpand: item.revealURL?.isDirectory ?? false,
-            canShrink: shrinkable(item)
-        )
+        let facts = Self.computeFacts(for: item, shrunkDates: _shrunkDates, now: .now)
         rowFacts[item.id] = facts
         return facts
+    }
+
+    private func warmRowFacts(for candidates: [StorageItem]) async {
+        let missing = candidates.filter { rowFacts[$0.id] == nil }
+        guard !missing.isEmpty else { return }
+        let shrunkSnapshot = _shrunkDates
+        let computed = await Task.detached(priority: .userInitiated) {
+            let now = Date.now
+            var result: [String: RowFacts] = [:]
+            result.reserveCapacity(missing.count)
+            for item in missing {
+                result[item.id] = Self.computeFacts(for: item, shrunkDates: shrunkSnapshot, now: now)
+            }
+            return result
+        }.value
+        for (id, value) in computed {
+            rowFacts[id] = value
+        }
     }
 
     /// The disk changes between scans, and a scan replaces `items`; this is
@@ -971,9 +1257,24 @@ final class ScanModel {
     /// the old verdict.
     private func forgetRowFacts() {
         rowFacts.removeAll(keepingCapacity: true)
+        rowFactsRevision += 1
+        listRevision += 1
+        if _showsOnlyShrinkable { syncCategorySelectionStates() }
     }
 
-    private func shrinkable(_ item: StorageItem) -> Bool {
+    private nonisolated static func computeFacts(
+        for item: StorageItem, shrunkDates: [String: Date], now: Date
+    ) -> RowFacts {
+        RowFacts(
+            canExpand: item.revealURL?.isDirectory ?? false,
+            canShrink: isShrinkable(item, shrunkDates: shrunkDates, now: now),
+            idleDays: item.idleDays(relativeTo: now)
+        )
+    }
+
+    private nonisolated static func isShrinkable(
+        _ item: StorageItem, shrunkDates: [String: Date], now: Date
+    ) -> Bool {
         guard let idleDays = Self.shrinkIdleDays(for: item),
               (item.sizeBytes ?? 0) >= Self.shrinkMinimumBytes,
               !item.action.isManual
@@ -982,7 +1283,7 @@ final class ScanModel {
             // A project's dependencies age from the last install, its build
             // output from the last change to the project itself.
             let since = item.category == .projects && idleDays < 30 ? item.builtAt : item.lastModified
-            let days = since.map { Calendar.current.dateComponents([.day], from: $0, to: .now).day ?? 0 } ?? 0
+            let days = since.map { Calendar.current.dateComponents([.day], from: $0, to: now).day ?? 0 } ?? 0
             guard days >= idleDays else { return false }
         }
         // Shrunk already, and nothing written since.
