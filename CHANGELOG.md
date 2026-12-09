@@ -5,6 +5,13 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.14.2 — 2026-12-09
+
+- **The scan arrow is back inside its ring.** v1.14.1 moved the
+  spinning arrow onto Core Animation, which drew it below and to the
+  left of the progress ring. It now turns in the middle of the ring
+  again, in the right grey for light and dark mode.
+
 ## v1.14.1 — 2026-12-09
 
 - **The window no longer keeps the CPU busy while scanning.** The
