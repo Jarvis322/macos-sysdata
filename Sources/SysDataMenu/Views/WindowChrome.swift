@@ -1,4 +1,6 @@
+import AppKit
 import Observation
+import QuartzCore
 import SwiftUI
 
 // The pieces the window is built from, so the header, the list and the footer
@@ -57,12 +59,14 @@ struct ScanButton: View {
                         .animation(.easeOut(duration: 0.3), value: progress)
                 }
                 if isScanning && !reduceMotion {
-                    TimelineView(.animation) { context in
-                        let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2 * 360
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10, weight: .semibold))
-                            .rotationEffect(.degrees(angle))
-                    }
+                    // Rotated on a Core Animation layer rather than a
+                    // `TimelineView(.animation)`: a timeline ticks SwiftUI's
+                    // view graph on every display frame (and spins at ~100% CPU
+                    // when the window has no display link, such as while
+                    // occluded or closed). Core Animation runs on the render
+                    // server with zero main-thread work per frame.
+                    SpinningSymbol(symbolName: "arrow.clockwise", pointSize: 10, weight: .semibold)
+                        .frame(width: 14, height: 14)
                 } else {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: isScanning ? 10 : 13, weight: .medium))
@@ -73,6 +77,80 @@ struct ScanButton: View {
         .disabled(isScanning)
         .accessibilityLabel(isScanning ? L("Scanning") : L("Rescan"))
         .help(L("Rescan"))
+    }
+}
+
+/// An SF Symbol rotated by Core Animation on its backing layer so the render
+/// server drives every frame and SwiftUI does no main-thread work while a scan
+/// runs.
+private struct SpinningSymbol: NSViewRepresentable {
+    let symbolName: String
+    let pointSize: CGFloat
+    let weight: NSFont.Weight
+
+    func makeNSView(context: Context) -> SpinningSymbolNSView {
+        let view = SpinningSymbolNSView()
+        view.configure(symbolName: symbolName, pointSize: pointSize, weight: weight)
+        return view
+    }
+
+    func updateNSView(_ view: SpinningSymbolNSView, context: Context) {
+        view.configure(symbolName: symbolName, pointSize: pointSize, weight: weight)
+    }
+
+    final class SpinningSymbolNSView: NSView {
+        private let imageView = NSImageView()
+        private static let animationKey = "sysdata.spin"
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            wantsLayer = true
+            imageView.wantsLayer = true
+            imageView.imageScaling = .scaleNone
+            imageView.contentTintColor = .tertiaryLabelColor
+            addSubview(imageView)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
+        func configure(symbolName: String, pointSize: CGFloat, weight: NSFont.Weight) {
+            let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+            imageView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+                .withSymbolConfiguration(config)
+            ensureSpinning()
+        }
+
+        override func layout() {
+            super.layout()
+            imageView.frame = bounds
+            if let layer = imageView.layer {
+                layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+                layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+                layer.bounds = bounds
+            }
+            ensureSpinning()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil {
+                ensureSpinning()
+            } else {
+                imageView.layer?.removeAnimation(forKey: Self.animationKey)
+            }
+        }
+
+        private func ensureSpinning() {
+            guard let layer = imageView.layer, layer.animation(forKey: Self.animationKey) == nil else { return }
+            let animation = CABasicAnimation(keyPath: "transform.rotation.z")
+            animation.fromValue = 0
+            animation.toValue = -Double.pi * 2
+            animation.duration = 1.2
+            animation.repeatCount = .infinity
+            animation.isRemovedOnCompletion = false
+            layer.add(animation, forKey: Self.animationKey)
+        }
     }
 }
 

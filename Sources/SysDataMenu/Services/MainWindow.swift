@@ -160,7 +160,13 @@ final class MainWindow: NSObject, NSWindowDelegate {
     }
 
     private static func content(for model: ScanModel) -> NSView {
-        NSHostingView(rootView: MenuView(presentation: .window).environment(model))
+        let host = NSHostingView(rootView: MenuView(presentation: .window).environment(model))
+        // The window owns its own minSize and user-resizable frame. Leaving
+        // the default sizingOptions (.minSize, .intrinsicContentSize, .maxSize)
+        // makes SwiftUI recompute RootGeometry across the whole stack on every
+        // layout transaction to feed AppKit window constraints it does not use.
+        host.sizingOptions = []
+        return host
     }
 
     /// Set when the list window closes, so the next show starts it afresh.
@@ -174,7 +180,14 @@ final class MainWindow: NSObject, NSWindowDelegate {
             Self.hasChosenPresentation = true
             prompt = nil
         }
-        if closing === window { closedSinceShown = true }
+        if closing === window {
+            closedSinceShown = true
+            // Release the SwiftUI hosting view while the window is closed.
+            // Because `isReleasedWhenClosed` is false, leaving `contentView`
+            // attached keeps `MenuView` observing `ScanModel` and laying out
+            // in the background even though nothing is on screen.
+            window?.contentView = nil
+        }
         let windowStaysOpen = closing !== window && (window?.isVisible ?? false)
         syncActivationPolicy(windowIsOpen: windowStaysOpen)
     }
