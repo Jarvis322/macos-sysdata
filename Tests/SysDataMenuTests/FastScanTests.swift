@@ -214,26 +214,21 @@ import Testing
     }
 
     /// A total that FSEvents would never invalidate, such as a log growing
-    /// through a handle that stays open, must not reach the next scan.
-    @Test func measurementsDoNotOutliveTheScan() async throws {
-        let fm = FileManager.default
-        let root = fm.temporaryDirectory.appending(path: "sysdata-outlive-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: root) }
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        let log = root.appending(path: "app.log")
-        try Data(count: 100_000).write(to: log)
-
-        let first = await ScanCache.shared.withActiveScan { await DiskSize.measure(at: root) }
-
-        let handle = try FileHandle(forWritingTo: log)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data(repeating: 0x6C, count: 2_000_000))
-        // Flushed so the blocks are allocated, but still open, as a log is.
-        try handle.synchronize()
-        defer { try? handle.close() }
-
-        let second = await ScanCache.shared.withActiveScan { await DiskSize.measure(at: root) }
-        #expect(second.bytes >= first.bytes + 1_900_000)
+    /// through a handle that stays open, must not reach the next scan. Uses
+    /// its own cache: other suites' scans keep the shared one open.
+    @Test func measurementsDoNotOutliveTheScan() async {
+        let cache = ScanCache()
+        let path = "/private/tmp/sysdata-outlive-\(UUID().uuidString)"
+        let stored = await cache.withActiveScan {
+            cache.storeMeasurement(DiskSize.Measurement(bytes: 100, lastModified: nil), forRealPath: path)
+            cache.storeActivityDate(.now, forRealPath: path)
+            return cache.lookupActivityDate(forRealPath: path) != nil
+        }
+        #expect(stored)
+        // The activity lookup does not check the disk, so only clearing at
+        // the end of the scan can make it miss.
+        let leftover = await cache.withActiveScan { cache.lookupActivityDate(forRealPath: path) }
+        #expect(leftover == nil)
     }
 
     /// Measuring one folder and then the folder holding it, in the same scan,

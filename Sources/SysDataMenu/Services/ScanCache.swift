@@ -34,7 +34,8 @@ final class ScanCache: Sendable {
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let commandCache = CommandCoalescer()
 
-    private init() {}
+    /// Internal for tests, which need a cache no other scan shares.
+    init() {}
 
     /// Runs `body` with sharing switched on. Code that measures outside a
     /// scan, such as the unit tests, never reads or writes the cache.
