@@ -11,15 +11,17 @@ enum ProbeRegistry {
 
     /// Runs every probe concurrently, then the catch-all with what they claimed.
     static func inventory() async -> [StorageItem] {
-        let results = await withTaskGroup(of: [StorageItem].self) { group in
-            for probe in all {
-                group.addTask { await probe.probe() }
+        await ScanCache.shared.withActiveScan {
+            let results = await withTaskGroup(of: [StorageItem].self) { group in
+                for probe in all {
+                    group.addTask { await probe.probe() }
+                }
+                var collected: [StorageItem] = []
+                for await batch in group { collected += batch }
+                return withoutOverlaps(collected)
             }
-            var collected: [StorageItem] = []
-            for await batch in group { collected += batch }
-            return withoutOverlaps(collected)
+            return results + (await LargeFolderProbe(claimed: results.flatMap(\.claimedURLs)).probe())
         }
-        return results + (await LargeFolderProbe(claimed: results.flatMap(\.claimedURLs)).probe())
     }
 
     /// Rows built by walking whatever is in a folder rather than by knowing
@@ -100,5 +102,6 @@ enum JSONInventory {
             output.write(data)
             output.write(Data("\n".utf8))
         }
+        await ScanCache.shared.flushPendingSave()
     }
 }

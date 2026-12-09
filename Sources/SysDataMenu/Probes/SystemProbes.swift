@@ -4,13 +4,36 @@ import Foundation
 
 struct LogProbe: StorageProbe {
     func probe() async -> [StorageItem] {
-        var items: [StorageItem] = []
-
         // The unified log store must be cleared with `log erase`; deleting the
         // files by hand corrupts it.
         let diagnostics = URL(fileURLWithPath: "/private/var/db/diagnostics")
         let uuidtext = URL(fileURLWithPath: "/private/var/db/uuidtext")
-        let logStore = await DiskSize.allocated(at: diagnostics) + DiskSize.allocated(at: uuidtext)
+        async let diagBytes = DiskSize.allocated(at: diagnostics)
+        async let uuidBytes = DiskSize.allocated(at: uuidtext)
+
+        let systemReports = URL(fileURLWithPath: "/Library/Logs/DiagnosticReports")
+        async let reportsItem = ProbeSupport.directoryItem(
+            id: "log-system-reports", category: .logs, name: "System crash reports",
+            detail: "Crash and hang reports for system processes.", url: systemReports, safety: .safe,
+            action: .privilegedScript("rm -rf /Library/Logs/DiagnosticReports/*")
+        )
+
+        let asl = URL(fileURLWithPath: "/private/var/log/asl")
+        async let aslItem = ProbeSupport.directoryItem(
+            id: "log-asl", category: .logs, name: "Legacy ASL logs",
+            detail: "Old-style system logs in /private/var/log/asl.", url: asl, safety: .safe,
+            action: .privilegedScript("rm -f /private/var/log/asl/*.asl")
+        )
+
+        let userLogs = URL.home("Library/Logs")
+        async let userItem = ProbeSupport.directoryItem(
+            id: "log-user", category: .logs, name: "User app logs",
+            detail: "~/Library/Logs, including your own crash reports and CoreSimulator logs.",
+            url: userLogs, safety: .safe, action: .emptyDirectories([userLogs])
+        )
+
+        var items: [StorageItem] = []
+        let logStore = await diagBytes + uuidBytes
         if logStore > 0 {
             items.append(StorageItem(
                 id: "log-unified", category: .logs, name: "Unified log store",
@@ -20,34 +43,9 @@ struct LogProbe: StorageProbe {
                 alsoClaims: [uuidtext]
             ))
         }
-
-        let systemReports = URL(fileURLWithPath: "/Library/Logs/DiagnosticReports")
-        if let item = await ProbeSupport.directoryItem(
-            id: "log-system-reports", category: .logs, name: "System crash reports",
-            detail: "Crash and hang reports for system processes.", url: systemReports, safety: .safe,
-            action: .privilegedScript("rm -rf /Library/Logs/DiagnosticReports/*")
-        ) {
-            items.append(item)
-        }
-
-        let asl = URL(fileURLWithPath: "/private/var/log/asl")
-        if let item = await ProbeSupport.directoryItem(
-            id: "log-asl", category: .logs, name: "Legacy ASL logs",
-            detail: "Old-style system logs in /private/var/log/asl.", url: asl, safety: .safe,
-            action: .privilegedScript("rm -f /private/var/log/asl/*.asl")
-        ) {
-            items.append(item)
-        }
-
-        let userLogs = URL.home("Library/Logs")
-        if let item = await ProbeSupport.directoryItem(
-            id: "log-user", category: .logs, name: "User app logs",
-            detail: "~/Library/Logs, including your own crash reports and CoreSimulator logs.",
-            url: userLogs, safety: .safe, action: .emptyDirectories([userLogs])
-        ) {
-            items.append(item)
-        }
-
+        if let item = await reportsItem { items.append(item) }
+        if let item = await aslItem { items.append(item) }
+        if let item = await userItem { items.append(item) }
         return items
     }
 }
@@ -61,24 +59,22 @@ struct TempProbe: StorageProbe {
 
     func probe() async -> [StorageItem] {
         let cutoff = Date().addingTimeInterval(-Double(Self.keepDays) * 86_400)
-        var items: [StorageItem] = []
-
         let folders: [(String, String, Int32)] = [
             ("temp-cache", "User cache folder", _CS_DARWIN_USER_CACHE_DIR),
             ("temp-tmp", "User temp folder", _CS_DARWIN_USER_TEMP_DIR),
         ]
-        for (id, name, key) in folders {
-            guard let url = confstrDirectory(key) else { continue }
+        return await ProbeSupport.items(for: folders) { entry in
+            let (id, name, key) = entry
+            guard let url = confstrDirectory(key) else { return nil }
             let size = await DiskSize.allocated(at: url, olderThan: cutoff)
-            guard size >= ProbeSupport.megabyte else { continue }
-            items.append(StorageItem(
+            guard size >= ProbeSupport.megabyte else { return nil }
+            return StorageItem(
                 id: id, category: .temp, name: name,
                 detail: "\(url.path). Only files older than \(Self.keepDays) days are removed.",
                 sizeBytes: size, safety: .safe,
                 action: .pruneOlderThan(url, days: Self.keepDays), revealURL: url
-            ))
+            )
         }
-        return items
     }
 
     private func confstrDirectory(_ name: Int32) -> URL? {
@@ -96,7 +92,7 @@ struct DockerProbe: StorageProbe {
         let vms = URL.home("Library/Containers/com.docker.docker/Data/vms")
 
         guard let docker = Shell.which("docker"),
-              let info = try? await Shell.run(docker, ["info"], mergeStderr: false, timeout: Shell.probeTimeout), info.succeeded,
+              Self.hasLikelyRunningDaemon(),
               let df = try? await Shell.run(docker, ["system", "df", "--format", "{{json .}}"], mergeStderr: false, timeout: Shell.probeTimeout),
               df.succeeded
         else {
@@ -114,16 +110,37 @@ struct DockerProbe: StorageProbe {
         // VM disk of their own, which the hidden-folder scan also lists whole.
         // Claiming inside it lets that row drop out instead of counting the
         // same images twice.
-        let endpoint = try? await Shell.run(
+        async let endpointResult = try? Shell.run(
             docker, ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
             mergeStderr: false, timeout: Shell.probeTimeout
         )
+        async let projectUsage = DockerProjects.usage(docker: docker)
+        let endpoint = await endpointResult
         let engine = endpoint.flatMap { $0.succeeded ? Self.engineData(forEndpoint: $0.output) : nil } ?? []
         var items = Self.items(fromSystemDF: df.output, docker: docker, reveal: engine.first ?? vms, claims: engine)
-        if let usage = await DockerProjects.usage(docker: docker) {
+        if let usage = await projectUsage {
             items += DockerProjects.items(from: usage, docker: docker, engineData: engine)
         }
         return items
+    }
+
+    /// Cheap pre-check so scans don't pay ~300 ms spawning `docker` when no
+    /// local daemon socket or custom `DOCKER_HOST` is present.
+    private static func hasLikelyRunningDaemon() -> Bool {
+        if let host = ProcessInfo.processInfo.environment["DOCKER_HOST"], !host.isEmpty { return true }
+        let sockets = [
+            "/var/run/docker.sock",
+            URL.home(".docker/run/docker.sock").path,
+            URL.home(".orbstack/run/docker.sock").path,
+            URL.home(".rd/docker.sock").path,
+        ]
+        if sockets.contains(where: { FileManager.default.fileExists(atPath: $0) }) { return true }
+        // Colima profiles keep sockets under ~/.colima/<profile>/docker.sock.
+        let colima = URL.home(".colima")
+        if colima.exists {
+            return colima.children().contains { $0.appending(path: "docker.sock").exists }
+        }
+        return false
     }
 
     /// The folders holding the VM disk of the engine behind a Docker endpoint,
@@ -236,55 +253,104 @@ struct TrashProbe: StorageProbe {
 
 struct SystemProbe: StorageProbe {
     func probe() async -> [StorageItem] {
-        var items: [StorageItem] = []
-
-        for installer in URL(fileURLWithPath: "/Applications").children()
-        where installer.lastPathComponent.hasPrefix("Install macOS") && installer.pathExtension == "app" {
-            if let item = await ProbeSupport.directoryItem(
+        let installers = URL(fileURLWithPath: "/Applications").children()
+            .filter { $0.lastPathComponent.hasPrefix("Install macOS") && $0.pathExtension == "app" }
+        async let installerItems = ProbeSupport.items(for: installers) { installer in
+            await ProbeSupport.directoryItem(
                 id: "sys-installer-\(installer.lastPathComponent)", category: .system,
                 name: installer.deletingPathExtension().lastPathComponent,
                 detail: "A downloaded macOS installer. Re-downloadable from Software Update.",
                 url: installer, safety: .review, action: .removePaths([installer])
-            ) {
-                items.append(item)
-            }
+            )
         }
 
-        let updates = URL.home("Library/iTunes")
-        for folder in updates.children() where folder.lastPathComponent.hasSuffix("Software Updates") {
-            if let item = await ProbeSupport.directoryItem(
+        let ipswFolders = URL.home("Library/iTunes").children()
+            .filter { $0.lastPathComponent.hasSuffix("Software Updates") }
+        async let ipswItems = ProbeSupport.items(for: ipswFolders) { folder in
+            await ProbeSupport.directoryItem(
                 id: "sys-ipsw-\(folder.lastPathComponent)", category: .system,
                 name: folder.lastPathComponent, detail: "Downloaded device firmware (.ipsw).",
                 url: folder, safety: .safe, action: .emptyDirectories([folder])
-            ) {
-                items.append(item)
-            }
+            )
         }
 
         let mailDownloads = URL.home("Library/Containers/com.apple.mail/Data/Library/Mail Downloads")
-        if let item = await ProbeSupport.directoryItem(
+        async let mailItem = ProbeSupport.directoryItem(
             id: "sys-mail-downloads", category: .system, name: "Mail attachment downloads",
             detail: "Attachments opened from Mail. The originals stay in the messages.",
             url: mailDownloads, safety: .safe, action: .emptyDirectories([mailDownloads]),
             minimumBytes: ProbeSupport.megabyte
-        ) {
-            items.append(item)
-        }
+        )
 
         let systemCaches = URL(fileURLWithPath: "/Library/Caches")
-        // Named one by one rather than as `/Library/Caches/*`, and only the
-        // ones the system will actually let go: in there are data vaults and
-        // restricted entries that not even root may remove. The glob reached
-        // them, rm printed "Operation not permitted" for each, and a delete
-        // that had removed everything it could was reported as a failure.
         let removableCaches = systemCaches.children(includeHidden: true).filter(Self.isRemovable)
-        // Sized from the entries it will delete, not the whole folder: the
-        // protected ones stay, and counting them promised space no delete
-        // could give back.
+        async let cacheMeasurements: [DiskSize.Measurement] = withTaskGroup(of: DiskSize.Measurement.self) { group in
+            for entry in removableCaches {
+                group.addTask { await DiskSize.measure(at: entry) }
+            }
+            var list: [DiskSize.Measurement] = []
+            for await m in group { list.append(m) }
+            return list
+        }
+
+        let appSupport = URL(fileURLWithPath: "/Library/Application Support").children()
+            .filter { $0.isDirectory && !SoundLibraryProbe.appSupportFolders.contains($0.lastPathComponent) }
+        async let appSupportItems = ProbeSupport.items(for: appSupport) { entry in
+            await ProbeSupport.directoryItem(
+                id: "sys-app-support-\(entry.lastPathComponent)", category: .system,
+                name: "System app data: \(entry.lastPathComponent)",
+                detail: "/Library/Application Support. Installed for all users; uninstall the app instead when it has an uninstaller.",
+                url: entry, safety: .review, action: .removePaths([entry]), minimumBytes: 200 * ProbeSupport.megabyte
+            )
+        }
+
+        let commandLineTools = URL(fileURLWithPath: "/Library/Developer/CommandLineTools")
+        async let activeDevDir = ProbeSupport.activeDeveloperDirectory()
+        async let cltMeasured: DiskSize.Measurement? = commandLineTools.exists
+            ? DiskSize.measure(at: commandLineTools)
+            : nil
+
+        async let cryptexItem = ProbeSupport.directoryItem(
+            id: "sys-cryptex", category: .system, name: "macOS cryptexes",
+            detail: "Sealed system components (Safari, dyld caches) under /private/var/run. Part of macOS.",
+            url: URL(fileURLWithPath: "/private/var/run/com.apple.security.cryptexd"), safety: .manual,
+            action: .manual("Managed by macOS. Cannot be removed."),
+            minimumBytes: 100 * ProbeSupport.megabyte
+        )
+
+        async let vmItem = ProbeSupport.directoryItem(
+            id: "sys-vm", category: .system, name: "Swap and sleep image",
+            detail: "Managed by the kernel. Shrinks after a restart.",
+            url: URL(fileURLWithPath: "/private/var/vm"), safety: .manual,
+            action: .manual("Restart the Mac. To drop the sleep image permanently:\nsudo pmset -a hibernatemode 0\nsudo rm /private/var/vm/sleepimage"),
+            minimumBytes: 100 * ProbeSupport.megabyte
+        )
+
+        async let icloudItem = ProbeSupport.directoryItem(
+            id: "sys-icloud", category: .system, name: "iCloud Drive local copies",
+            detail: "Files kept on disk for offline access.",
+            url: URL.home("Library/Mobile Documents"), safety: .manual,
+            action: .manual("System Settings > Apple Account > iCloud > Drive > turn on Optimize Mac Storage,\nor right-click a folder in Finder > Remove Download."),
+            minimumBytes: 500 * ProbeSupport.megabyte
+        )
+
+        async let daemonItem = ProbeSupport.directoryItem(
+            id: "sys-daemon-containers", category: .system, name: "macOS service data",
+            detail: "Containers for macOS's own background services. Not deleted by this app.",
+            url: URL.home("Library/Daemon Containers"), safety: .manual,
+            action: .manual("macOS manages these itself. If one grows without stopping, restarting the Mac or updating macOS is the safe fix; deleting them can break the service that owns them."),
+            minimumBytes: 500 * ProbeSupport.megabyte
+        )
+
+        var items: [StorageItem] = []
+        items += await installerItems
+        items += await ipswItems
+        if let item = await mailItem { items.append(item) }
+
+        let measuredCaches = await cacheMeasurements
         var cacheBytes: Int64 = 0
         var newest: Date?
-        for entry in removableCaches {
-            let measured = await DiskSize.measure(at: entry)
+        for measured in measuredCaches {
             cacheBytes += measured.bytes
             if let modified = measured.lastModified, modified > (newest ?? .distantPast) { newest = modified }
         }
@@ -298,47 +364,33 @@ struct SystemProbe: StorageProbe {
             ))
         }
 
-        let appSupport = URL(fileURLWithPath: "/Library/Application Support").children()
-            .filter { $0.isDirectory && !SoundLibraryProbe.appSupportFolders.contains($0.lastPathComponent) }
-        items += await ProbeSupport.items(for: appSupport) { entry in
-            await ProbeSupport.directoryItem(
-                id: "sys-app-support-\(entry.lastPathComponent)", category: .system,
-                name: "System app data: \(entry.lastPathComponent)",
-                detail: "/Library/Application Support. Installed for all users; uninstall the app instead when it has an uninstaller.",
-                url: entry, safety: .review, action: .removePaths([entry]), minimumBytes: 200 * ProbeSupport.megabyte
-            )
-        }
+        items += await appSupportItems
 
-        let commandLineTools = URL(fileURLWithPath: "/Library/Developer/CommandLineTools")
-        // Only redundant when an Xcode is installed and also the selected
-        // developer directory. Selected themselves, they are what the
-        // terminal is using, whatever else is in /Applications.
-        let active = await ProbeSupport.activeDeveloperDirectory()
+        let active = await activeDevDir
         let hasXcode = URL(fileURLWithPath: "/Applications").children()
             .contains { $0.lastPathComponent.hasPrefix("Xcode") && $0.pathExtension == "app" }
             && active.map { !$0.hasPrefix(commandLineTools.path) } == true
-        if let item = await ProbeSupport.directoryItem(
-            id: "sys-clt", category: .system, name: "Command Line Tools",
-            detail: hasXcode
-                ? "Xcode is installed and already provides these tools. Reinstall with `xcode-select --install`."
-                : "Compilers and SDK for the terminal. Needed when Xcode is not installed.",
-            url: commandLineTools, safety: hasXcode ? .review : .manual,
-            action: hasXcode
-                ? .privilegedScript("rm -rf /Library/Developer/CommandLineTools")
-                : .manual("Keep it, or remove with:\nsudo rm -rf /Library/Developer/CommandLineTools")
-        ) {
-            items.append(item)
+        if let clt = await cltMeasured {
+            if clt.stalled {
+                items.append(ProbeSupport.unansweredItem(
+                    id: "sys-clt", category: .system, name: "Command Line Tools", url: commandLineTools
+                ))
+            } else if clt.bytes >= 1 {
+                items.append(StorageItem(
+                    id: "sys-clt", category: .system, name: "Command Line Tools",
+                    detail: hasXcode
+                        ? "Xcode is installed and already provides these tools. Reinstall with `xcode-select --install`."
+                        : "Compilers and SDK for the terminal. Needed when Xcode is not installed.",
+                    sizeBytes: clt.bytes, safety: hasXcode ? .review : .manual,
+                    action: hasXcode
+                        ? .privilegedScript("rm -rf /Library/Developer/CommandLineTools")
+                        : .manual("Keep it, or remove with:\nsudo rm -rf /Library/Developer/CommandLineTools"),
+                    revealURL: commandLineTools, lastModified: clt.lastModified
+                ))
+            }
         }
 
-        if let item = await ProbeSupport.directoryItem(
-            id: "sys-cryptex", category: .system, name: "macOS cryptexes",
-            detail: "Sealed system components (Safari, dyld caches) under /private/var/run. Part of macOS.",
-            url: URL(fileURLWithPath: "/private/var/run/com.apple.security.cryptexd"), safety: .manual,
-            action: .manual("Managed by macOS. Cannot be removed."),
-            minimumBytes: 100 * ProbeSupport.megabyte
-        ) {
-            items.append(item)
-        }
+        if let item = await cryptexItem { items.append(item) }
 
         items.append(StorageItem(
             id: "sys-spotlight", category: .system, name: "Spotlight index",
@@ -348,40 +400,9 @@ struct SystemProbe: StorageProbe {
             revealURL: nil
         ))
 
-        if let item = await ProbeSupport.directoryItem(
-            id: "sys-vm", category: .system, name: "Swap and sleep image",
-            detail: "Managed by the kernel. Shrinks after a restart.",
-            url: URL(fileURLWithPath: "/private/var/vm"), safety: .manual,
-            action: .manual("Restart the Mac. To drop the sleep image permanently:\nsudo pmset -a hibernatemode 0\nsudo rm /private/var/vm/sleepimage"),
-            minimumBytes: 100 * ProbeSupport.megabyte
-        ) {
-            items.append(item)
-        }
-
-        if let item = await ProbeSupport.directoryItem(
-            id: "sys-icloud", category: .system, name: "iCloud Drive local copies",
-            detail: "Files kept on disk for offline access.",
-            url: URL.home("Library/Mobile Documents"), safety: .manual,
-            action: .manual("System Settings > Apple Account > iCloud > Drive > turn on Optimize Mac Storage,\nor right-click a folder in Finder > Remove Download."),
-            minimumBytes: 500 * ProbeSupport.megabyte
-        ) {
-            items.append(item)
-        }
-
-        // Containers for macOS's own background services, named by UUID. The
-        // catch-all used to list the folder with a Review badge; like Apple's
-        // app containers, it is shown here with its size and never offered.
-        // Listing it also claims it, so the catch-all skips it on its own. The
-        // floor matches the catch-all's, so it is never listed twice.
-        if let item = await ProbeSupport.directoryItem(
-            id: "sys-daemon-containers", category: .system, name: "macOS service data",
-            detail: "Containers for macOS's own background services. Not deleted by this app.",
-            url: URL.home("Library/Daemon Containers"), safety: .manual,
-            action: .manual("macOS manages these itself. If one grows without stopping, restarting the Mac or updating macOS is the safe fix; deleting them can break the service that owns them."),
-            minimumBytes: 500 * ProbeSupport.megabyte
-        ) {
-            items.append(item)
-        }
+        if let item = await vmItem { items.append(item) }
+        if let item = await icloudItem { items.append(item) }
+        if let item = await daemonItem { items.append(item) }
 
         return items
     }

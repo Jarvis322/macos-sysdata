@@ -875,61 +875,63 @@ final class ScanModel {
         if !keepsList { items = [] }
         deletedDuringScan = []
 
-        // Each probe's findings land as they arrive rather than all at the
-        // end. The scan takes a while on a full disk, and a window that stays
-        // empty until every probe has finished cannot be told apart from one
-        // that has hung.
-        var results: [StorageItem] = []
-        // Results still arrive as they are measured, but the list is rebuilt
-        // at most four times a second. One rebuild per probe, twenty-three of
-        // them close together, was enough to make scrolling during the first
-        // scan stutter even on an idle machine.
-        var lastListPublish = Date.distantPast
-        await withTaskGroup(of: [StorageItem].self) { group in
-            for probe in probes {
-                group.addTask { await probe.probe() }
-            }
-            for await batch in group {
-                results += batch
-                if !keepsList {
-                    let now = Date()
-                    if now.timeIntervalSince(lastListPublish) >= 0.3 {
-                        let visible = results.filter { !deletedDuringScan.contains($0.id) }
-                        await warmRowFacts(for: visible)
-                        items = visible
-                        lastListPublish = now
-                    }
+        await ScanCache.shared.withActiveScan {
+            // Each probe's findings land as they arrive rather than all at the
+            // end. The scan takes a while on a full disk, and a window that stays
+            // empty until every probe has finished cannot be told apart from one
+            // that has hung.
+            var results: [StorageItem] = []
+            // Results still arrive as they are measured, but the list is rebuilt
+            // at most four times a second. One rebuild per probe, twenty-three of
+            // them close together, was enough to make scrolling during the first
+            // scan stutter even on an idle machine.
+            var lastListPublish = Date.distantPast
+            await withTaskGroup(of: [StorageItem].self) { group in
+                for probe in probes {
+                    group.addTask { await probe.probe() }
                 }
-                probesFinished += 1
-                phase = L("Measuring… %lld of %lld places", probesFinished, probesTotal)
+                for await batch in group {
+                    results += batch
+                    if !keepsList {
+                        let now = Date()
+                        if now.timeIntervalSince(lastListPublish) >= 0.3 {
+                            let visible = results.filter { !deletedDuringScan.contains($0.id) }
+                            await warmRowFacts(for: visible)
+                            items = visible
+                            lastListPublish = now
+                        }
+                    }
+                    probesFinished += 1
+                    phase = L("Measuring… %lld of %lld places", probesFinished, probesTotal)
+                }
             }
-        }
-        // Whatever arrived after the last publish, before the catch-all runs.
-        if !keepsList {
-            let visible = results.filter { !deletedDuringScan.contains($0.id) }
-            await warmRowFacts(for: visible)
-            items = visible
-        }
+            // Whatever arrived after the last publish, before the catch-all runs.
+            if !keepsList {
+                let visible = results.filter { !deletedDuringScan.contains($0.id) }
+                await warmRowFacts(for: visible)
+                items = visible
+            }
 
-        freeBytes = DiskSize.freeSpace()
-        capacityBytes = DiskSize.capacity()
-        purgeableBytes = DiskSize.purgeableSpace()
+            freeBytes = DiskSize.freeSpace()
+            capacityBytes = DiskSize.capacity()
+            purgeableBytes = DiskSize.purgeableSpace()
 
-        // The catch-all pass needs to know what is already explained, so it
-        // runs after everything else and streams in as a second update.
-        phase = L("Looking for anything else over 500 MB…")
-        results = ProbeRegistry.withoutOverlaps(results)
-        let claimed = results.flatMap(\.claimedURLs)
-        let found = (results + (await LargeFolderProbe(claimed: claimed).probe()))
-            .filter { !deletedDuringScan.contains($0.id) }
-        await warmRowFacts(for: found)
-        items = found
-        let activeIDs = Set(found.map(\.id))
-        rowStates = rowStates.filter { activeIDs.contains($0.key) }
-        if keepsList {
-            // Only what still exists stays selected.
-            selectedIDs.formIntersection(activeIDs)
-            if let anchor = selectionAnchorID, !selectedIDs.contains(anchor) { selectionAnchorID = nil }
+            // The catch-all pass needs to know what is already explained, so it
+            // runs after everything else and streams in as a second update.
+            phase = L("Looking for anything else over 500 MB…")
+            results = ProbeRegistry.withoutOverlaps(results)
+            let claimed = results.flatMap(\.claimedURLs)
+            let found = (results + (await LargeFolderProbe(claimed: claimed).probe()))
+                .filter { !deletedDuringScan.contains($0.id) }
+            await warmRowFacts(for: found)
+            items = found
+            let activeIDs = Set(found.map(\.id))
+            rowStates = rowStates.filter { activeIDs.contains($0.key) }
+            if keepsList {
+                // Only what still exists stays selected.
+                selectedIDs.formIntersection(activeIDs)
+                if let anchor = selectionAnchorID, !selectedIDs.contains(anchor) { selectionAnchorID = nil }
+            }
         }
         lastScan = .now
 
@@ -1308,6 +1310,7 @@ final class ScanModel {
         for folder in targets {
             do {
                 saved += try await FolderCompression.shrink(folder).saved
+                ScanCache.shared.invalidate(url: folder)
             } catch {
                 refusal = error
             }
@@ -1391,6 +1394,9 @@ final class ScanModel {
         // into the history as deleted; the row just leaves the list.
         let paths = action.paths
         if !paths.isEmpty, !paths.contains(where: \.exists) {
+            for item in affected {
+                for url in item.claimedURLs { ScanCache.shared.invalidate(url: url) }
+            }
             items.removeAll { ids.contains($0.id) }
             if isScanning { deletedDuringScan.formUnion(ids) }
             return true
@@ -1420,6 +1426,9 @@ final class ScanModel {
     /// running total and the free-space figures.
     private func recordReclaimed(_ affected: [StorageItem], freeBefore before: Int64, movedToTrash: Bool) {
         guard !affected.isEmpty else { return }
+        for item in affected {
+            for url in item.claimedURLs { ScanCache.shared.invalidate(url: url) }
+        }
         let ids = Set(affected.map(\.id))
         if keepsHistory {
             // Written before the size is forgotten, and before the free

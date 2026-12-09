@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Download caches of every package manager found on the machine. Each one is
@@ -53,12 +54,27 @@ struct PackageProbe: StorageProbe {
         // it leaves the store on disk, and from then on nothing references it
         // and nothing reports it.
         if let pnpm = Shell.which("pnpm") {
-            if let result = try? await Shell.run(pnpm, ["store", "path"], mergeStderr: false, timeout: Shell.probeTimeout),
-               result.succeeded {
-                let path = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
-                caches.append(Cache(id: "pnpm", name: "pnpm store", url: URL(fileURLWithPath: path),
-                                    tool: "pnpm", arguments: ["store", "prune"],
-                                    detail: "Unreferenced packages in the content-addressable store."))
+            let pnpmWatched = [
+                URL.home(".config/pnpm").path,
+                URL.home("Library/Preferences/pnpm").path,
+                URL.home(".npmrc").path,
+            ]
+            if let data = await ScanCache.shared.coalescedCommand(
+                key: "\(pnpm)\u{0}store\u{0}path",
+                watchedPaths: pnpmWatched,
+                run: {
+                    guard let result = try? await Shell.run(pnpm, ["store", "path"], mergeStderr: false, timeout: Shell.probeTimeout),
+                          result.succeeded else { return nil }
+                    return result.output.data(using: .utf8)
+                }
+            ),
+               let output = String(data: data, encoding: .utf8) {
+                let path = output.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !path.isEmpty {
+                    caches.append(Cache(id: "pnpm", name: "pnpm store", url: URL(fileURLWithPath: path),
+                                        tool: "pnpm", arguments: ["store", "prune"],
+                                        detail: "Unreferenced packages in the content-addressable store."))
+                }
             }
             // pnpm is here but would not answer. Its store is wherever it was
             // configured, and guessing a default path would be reporting a
@@ -123,13 +139,28 @@ struct PackageProbe: StorageProbe {
         return items.sorted { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
     }
 
-    /// How many `uv` processes are running now. Zero when `pgrep` finds none
-    /// or cannot answer.
+    /// How many `uv` processes are running now, read directly via `libproc`
+    /// instead of spawning `/usr/bin/pgrep`.
     static func runningUVProcesses() async -> Int {
-        guard let result = try? await Shell.run(
-            "/usr/bin/pgrep", ["-x", "uv"], mergeStderr: false, timeout: Shell.probeTimeout
-        ), result.succeeded else { return 0 }
-        return result.output.split(whereSeparator: \.isNewline).count
+        var count = proc_listallpids(nil, 0)
+        guard count > 0 else { return 0 }
+        var pids = [pid_t](repeating: 0, count: Int(count) + 64)
+        count = pids.withUnsafeMutableBytes { raw in
+            proc_listallpids(raw.baseAddress, Int32(raw.count))
+        }
+        guard count > 0 else { return 0 }
+        let n = min(Int(count), pids.count)
+        var uvCount = 0
+        var nameBuf = [CChar](repeating: 0, count: 64)
+        for i in 0..<n {
+            let pid = pids[i]
+            guard pid > 0 else { continue }
+            let len = proc_name(pid, &nameBuf, UInt32(nameBuf.count))
+            if len == 2 && nameBuf[0] == CChar(UInt8(ascii: "u")) && nameBuf[1] == CChar(UInt8(ascii: "v")) {
+                uvCount += 1
+            }
+        }
+        return uvCount
     }
 
     /// pnpm's default store directories, in the order pnpm itself prefers them.

@@ -33,12 +33,43 @@ struct SimulatorProbe: StorageProbe {
     private let root = URL.home("Library/Developer/CoreSimulator")
 
     func probe() async -> [StorageItem] {
+        let sharedDyld = root.appending(path: "Caches/dyld")
+        let systemDyld = URL(fileURLWithPath: "/Library/Developer/CoreSimulator/Caches/dyld")
+        let simDevicePaths = [
+            URL.home("Library/Developer/CoreSimulator/Devices").path,
+            "/Library/Developer/CoreSimulator/Images",
+        ]
+
+        async let devicesJSON = ProbeSupport.json(xcrun, ["simctl", "list", "devices", "-j"], watchedPaths: simDevicePaths)
+        async let sharedDyldBytes: Int64 = sharedDyld.exists ? DiskSize.allocated(at: sharedDyld) : 0
+        async let systemDyldItem = ProbeSupport.directoryItem(
+            id: "sim-system-dyld",
+            category: .simulators,
+            name: "System dyld cache",
+            detail: "One shared cache per installed runtime, built by CoreSimulator. Protected by macOS: it goes away with its runtime, not on its own.",
+            url: systemDyld,
+            safety: .manual,
+            action: .manual("Delete the runtime it belongs to (Simulator runtimes above), or:\nxcrun simctl runtime delete <UUID>\nThe cache is rebuilt when the runtime is installed again."),
+            minimumBytes: 50 * ProbeSupport.megabyte
+        )
+
         var items: [StorageItem] = []
         var cacheDirectories: [URL] = []
         var cacheBytes: Int64 = 0
         var deviceCount = 0
 
-        if let json = await ProbeSupport.json(xcrun, ["simctl", "list", "devices", "-j"]),
+        struct AvailableDevice: Sendable {
+            let name: String
+            let udid: String
+            let runtimeName: String
+            let data: URL
+            let dataSize: Int64?
+            let caches: [URL]
+        }
+
+        var availableDevices: [AvailableDevice] = []
+
+        if let json = await devicesJSON,
            let byRuntime = json["devices"] as? [String: [[String: Any]]] {
             for (runtime, devices) in byRuntime {
                 for device in devices {
@@ -68,69 +99,68 @@ struct SimulatorProbe: StorageProbe {
                     let deviceCaches = [data.appending(path: "Library/Caches"), data.appending(path: "tmp")]
                         .filter(\.exists)
                     cacheDirectories += deviceCaches
-                    var deviceCacheBytes: Int64 = 0
-                    for directory in deviceCaches { deviceCacheBytes += await DiskSize.allocated(at: directory) }
-                    cacheBytes += deviceCacheBytes
-                    // The device's caches are their own row above; counted in
-                    // the erase row as well, the total said the same bytes twice.
-                    let eraseBytes = dataSize.map { max($0 - deviceCacheBytes, 0) }
-
-                    // Erasing keeps the device, so an erased one comes back on
-                    // the next scan at a few megabytes and reads as a delete
-                    // that did not happen. Below this there is nothing to reset.
-                    if let eraseBytes, eraseBytes < 100 * ProbeSupport.megabyte { continue }
-
-                    items.append(StorageItem(
-                        id: "sim-erase-\(udid)",
-                        category: .simulators,
-                        name: "Erase \(name)",
-                        detail: "Resets this \(runtimeName) simulator to factory state. Installed apps and their data are lost.",
-                        sizeBytes: eraseBytes,
-                        safety: .review,
-                        action: .eraseSimulator(udid: udid),
-                        revealURL: data
+                    availableDevices.append(AvailableDevice(
+                        name: name, udid: udid, runtimeName: runtimeName,
+                        data: data, dataSize: dataSize, caches: deviceCaches
                     ))
                 }
             }
         }
 
-        let sharedDyld = root.appending(path: "Caches/dyld")
+        let measuredDevices = await withTaskGroup(of: (Int64, StorageItem?).self) { group in
+            for device in availableDevices {
+                group.addTask {
+                    var deviceCacheBytes: Int64 = 0
+                    for directory in device.caches {
+                        deviceCacheBytes += await DiskSize.allocated(at: directory)
+                    }
+                    let eraseBytes = device.dataSize.map { max($0 - deviceCacheBytes, 0) }
+                    if let eraseBytes, eraseBytes < 100 * ProbeSupport.megabyte {
+                        return (deviceCacheBytes, nil)
+                    }
+                    let item = StorageItem(
+                        id: "sim-erase-\(device.udid)",
+                        category: .simulators,
+                        name: "Erase \(device.name)",
+                        detail: "Resets this \(device.runtimeName) simulator to factory state. Installed apps and their data are lost.",
+                        sizeBytes: eraseBytes,
+                        safety: .review,
+                        action: .eraseSimulator(udid: device.udid),
+                        revealURL: device.data
+                    )
+                    return (deviceCacheBytes, item)
+                }
+            }
+            var totalDeviceCache: Int64 = 0
+            var deviceItems: [StorageItem] = []
+            for await (bytes, item) in group {
+                totalDeviceCache += bytes
+                if let item { deviceItems.append(item) }
+            }
+            return (totalDeviceCache, deviceItems)
+        }
+        cacheBytes += measuredDevices.0
+        items += measuredDevices.1
+
         if sharedDyld.exists {
             cacheDirectories.append(sharedDyld)
-            cacheBytes += await DiskSize.allocated(at: sharedDyld)
+            cacheBytes += await sharedDyldBytes
         }
 
-        if !cacheDirectories.isEmpty {
-            let total = cacheBytes
-            if total > 0 {
-                items.insert(StorageItem(
-                    id: "sim-caches",
-                    category: .simulators,
-                    name: "Device caches (\(deviceCount) devices)",
-                    detail: "Per-device Caches and tmp plus the shared dyld cache. Rebuilt on the next boot.",
-                    sizeBytes: total,
-                    safety: .safe,
-                    action: .steps([.shutdownSimulators, .emptyDirectories(cacheDirectories)]),
-                    revealURL: root.appending(path: "Devices")
-                ), at: 0)
-            }
+        if !cacheDirectories.isEmpty, cacheBytes > 0 {
+            items.insert(StorageItem(
+                id: "sim-caches",
+                category: .simulators,
+                name: "Device caches (\(deviceCount) devices)",
+                detail: "Per-device Caches and tmp plus the shared dyld cache. Rebuilt on the next boot.",
+                sizeBytes: cacheBytes,
+                safety: .safe,
+                action: .steps([.shutdownSimulators, .emptyDirectories(cacheDirectories)]),
+                revealURL: root.appending(path: "Devices")
+            ), at: 0)
         }
 
-        // macOS refuses to unlink anything under this folder, even for root
-        // (verified on macOS 26: rm as uid 0 returns EPERM on an empty
-        // subdirectory). Only CoreSimulator's own daemon can remove it, which
-        // happens when the runtime it belongs to is deleted.
-        let systemDyld = URL(fileURLWithPath: "/Library/Developer/CoreSimulator/Caches/dyld")
-        if let item = await ProbeSupport.directoryItem(
-            id: "sim-system-dyld",
-            category: .simulators,
-            name: "System dyld cache",
-            detail: "One shared cache per installed runtime, built by CoreSimulator. Protected by macOS: it goes away with its runtime, not on its own.",
-            url: systemDyld,
-            safety: .manual,
-            action: .manual("Delete the runtime it belongs to (Simulator runtimes above), or:\nxcrun simctl runtime delete <UUID>\nThe cache is rebuilt when the runtime is installed again."),
-            minimumBytes: 50 * ProbeSupport.megabyte
-        ) {
+        if let item = await systemDyldItem {
             items.append(item)
         }
 
@@ -142,13 +172,23 @@ struct SimulatorProbe: StorageProbe {
 
 struct RuntimeProbe: StorageProbe {
     func probe() async -> [StorageItem] {
-        guard let json = await ProbeSupport.json(xcrun, ["simctl", "runtime", "list", "-j"]) else { return [] }
-        // Which runtime each installed SDK builds against, and which runtimes
-        // still have a simulator on them. Either answer missing means nothing
-        // is claimed about use at all: "unused" has to be known, not guessed.
-        let chosenBuilds = await ProbeSupport.json(xcrun, ["simctl", "runtime", "match", "list", "-j"])
-            .map(Self.chosenBuilds)
-        let devices = await ProbeSupport.json(xcrun, ["simctl", "list", "devices", "-j"])?["devices"] as? [String: [Any]]
+        let runtimePaths = [
+            "/Library/Developer/CoreSimulator/Images",
+            "/Library/Developer/CoreSimulator/Volumes",
+            "/Applications",
+        ]
+        let simDevicePaths = [
+            URL.home("Library/Developer/CoreSimulator/Devices").path,
+            "/Library/Developer/CoreSimulator/Images",
+        ]
+        // Run all three simctl queries concurrently (and coalesce + cache via FSEvents).
+        async let runtimeJSON = ProbeSupport.json(xcrun, ["simctl", "runtime", "list", "-j"], watchedPaths: runtimePaths)
+        async let matchJSON = ProbeSupport.json(xcrun, ["simctl", "runtime", "match", "list", "-j"], watchedPaths: runtimePaths)
+        async let devicesJSON = ProbeSupport.json(xcrun, ["simctl", "list", "devices", "-j"], watchedPaths: simDevicePaths)
+
+        guard let json = await runtimeJSON else { return [] }
+        let chosenBuilds = await matchJSON.map(Self.chosenBuilds)
+        let devices = await devicesJSON?["devices"] as? [String: [Any]]
 
         return json.compactMap { identifier, value -> StorageItem? in
             guard let runtime = value as? [String: Any],
@@ -240,40 +280,50 @@ struct XcodeProbe: StorageProbe {
     private func derivedData() async -> [StorageItem] {
         let folder = root.appending(path: "DerivedData")
         let detail = "Build products and indexes. Rebuilt on the next build."
-        var items: [StorageItem] = []
+        var projectEntries: [(entry: URL, project: URL)] = []
         var shared: [URL] = []
         for entry in folder.children(includeHidden: false) where entry.isDirectory {
-            guard let project = Self.project(ofDerivedData: entry) else {
+            if let project = Self.project(ofDerivedData: entry) {
+                projectEntries.append((entry, project))
+            } else {
                 shared.append(entry)
-                continue
             }
+        }
+
+        async let projectItems = ProbeSupport.items(for: projectEntries) { pair in
+            let (entry, project) = pair
             let exists = project.exists
-            if let measured = await ProbeSupport.directoryItem(
+            guard let measured = await ProbeSupport.directoryItem(
                 id: "xcode-deriveddata-\(entry.lastPathComponent)", category: .xcode,
                 name: "DerivedData: \(project.lastPathComponent)",
                 detail: exists
                     ? "\(project.abbreviatedPath). \(detail)"
                     : "\(project.abbreviatedPath), which no longer exists. Nothing will rebuild this.",
                 url: entry, safety: .safe, action: .removePaths([entry]), minimumBytes: ProbeSupport.megabyte
-            ) {
-                // Dated by the project's own files, like its build folders: a
-                // build yesterday says less than an edit a year ago.
-                let activity = exists ? ProjectProbe.lastActivity(in: project) : nil
-                items.append(StorageItem(
-                    id: measured.id, category: measured.category, name: measured.name,
-                    detail: measured.detail, sizeBytes: measured.sizeBytes, safety: measured.safety,
-                    action: measured.action, revealURL: measured.revealURL,
-                    lastModified: activity ?? measured.lastModified, project: project,
-                    builtAt: measured.lastModified
-                ))
-            }
+            ) else { return nil }
+            let activity = exists ? ProjectProbe.lastActivity(in: project) : nil
+            return StorageItem(
+                id: measured.id, category: measured.category, name: measured.name,
+                detail: measured.detail, sizeBytes: measured.sizeBytes, safety: measured.safety,
+                action: measured.action, revealURL: measured.revealURL,
+                lastModified: activity ?? measured.lastModified, project: project,
+                builtAt: measured.lastModified
+            )
         }
-        // Sized on the shared entries alone: the folder as a whole also holds
-        // every project row above, which would then be counted twice.
+
+        async let sharedMeasurements: [DiskSize.Measurement] = withTaskGroup(of: DiskSize.Measurement.self) { group in
+            for entry in shared {
+                group.addTask { await DiskSize.measure(at: entry) }
+            }
+            var list: [DiskSize.Measurement] = []
+            for await m in group { list.append(m) }
+            return list
+        }
+
+        var items = await projectItems
         var sharedBytes: Int64 = 0
         var sharedModified: Date?
-        for entry in shared {
-            let measured = await DiskSize.measure(at: entry)
+        for measured in await sharedMeasurements {
             sharedBytes += measured.bytes
             if let date = measured.lastModified, date > (sharedModified ?? .distantPast) { sharedModified = date }
         }
@@ -309,10 +359,6 @@ struct XcodeProbe: StorageProbe {
     }
 
     func probe() async -> [StorageItem] {
-        var items: [StorageItem] = []
-
-        items += await derivedData()
-
         let entries: [(String, String, String, Safety)] = [
             ("iOS DeviceSupport", "iOS DeviceSupport", "Symbols copied from connected iPhones and iPads. Copied again on the next connection.", .safe),
             ("watchOS DeviceSupport", "watchOS DeviceSupport", "Symbols copied from connected watches.", .safe),
@@ -322,47 +368,42 @@ struct XcodeProbe: StorageProbe {
             ("Archives", "Archives", "Release archives with dSYMs. Keep any build you still need to symbolicate crashes for.", .review),
         ]
 
-        for (name, relative, detail, safety) in entries {
+        let root = self.root
+        async let derivedItems = derivedData()
+        async let subfolderItems = ProbeSupport.items(for: entries) { entry in
+            let (name, relative, detail, safety) = entry
             let url = root.appending(path: relative)
-            if let item = await ProbeSupport.directoryItem(
+            return await ProbeSupport.directoryItem(
                 id: "xcode-\(relative)", category: .xcode, name: name, detail: detail,
                 url: url, safety: safety, action: .emptyDirectories([url])
-            ) {
-                items.append(item)
-            }
+            )
         }
 
         let caches = URL.home("Library/Caches/com.apple.dt.Xcode")
-        if let item = await ProbeSupport.directoryItem(
+        async let cachesItem = ProbeSupport.directoryItem(
             id: "xcode-caches", category: .xcode, name: "Xcode caches",
             detail: "Documentation and download caches.", url: caches,
             safety: .safe, action: .emptyDirectories([caches]), minimumBytes: ProbeSupport.megabyte
-        ) {
-            items.append(item)
-        }
+        )
+        async let activeDir = ProbeSupport.activeDeveloperDirectory()
 
-        // Without an answer there is no telling which Xcode is in use, and
-        // offering the active one for deletion is the mistake to avoid.
-        guard let active = await ProbeSupport.activeDeveloperDirectory() else { return items }
-        // With the Command Line Tools selected no Xcode is the active one, but
-        // none is unused either: calling the only Xcode "Inactive" offered it
-        // for deletion.
+        var items = await derivedItems + subfolderItems
+        if let item = await cachesItem { items.append(item) }
+
+        guard let active = await activeDir else { return items }
         guard !active.hasPrefix("/Library/Developer/CommandLineTools") else { return items }
-        // Compared with symlinks resolved: Xcodes.app can make Xcode.app a
-        // link to Xcode-16.0.app and select the link, and the real bundle
-        // behind it must not read as inactive.
         let activeReal = DiskSize.realPath(active) + "/"
-        for app in URL(fileURLWithPath: "/Applications").children()
-        where app.lastPathComponent.hasPrefix("Xcode") && app.pathExtension == "app"
-            && !activeReal.hasPrefix(DiskSize.realPath(app.path) + "/") && !Self.isSymlink(app) {
-            if let item = await ProbeSupport.directoryItem(
+        let inactiveApps = URL(fileURLWithPath: "/Applications").children().filter { app in
+            app.lastPathComponent.hasPrefix("Xcode") && app.pathExtension == "app"
+                && !activeReal.hasPrefix(DiskSize.realPath(app.path) + "/") && !Self.isSymlink(app)
+        }
+        items += await ProbeSupport.items(for: inactiveApps) { app in
+            await ProbeSupport.directoryItem(
                 id: "xcode-app-\(app.lastPathComponent)", category: .xcode,
                 name: "Inactive \(app.lastPathComponent)",
                 detail: "Not the selected developer directory (\(active)).",
                 url: app, safety: .review, action: .removePaths([app])
-            ) {
-                items.append(item)
-            }
+            )
         }
 
         return items
