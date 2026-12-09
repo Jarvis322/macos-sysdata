@@ -636,12 +636,14 @@ struct MenuView: View {
         let groups = model.categories
         let scale = groups.map(\.total).max() ?? 0
         return ScrollView {
-            // Lazy again, now that a row is cheap to build: it hosts no
-            // AppKit controls, so a card coming into view no longer costs a
-            // screenful of buttons. The history panel has been a lazy stack
-            // all along and is smooth, while eagerly building every card made
-            // the longer list the heavier of the two.
-            LazyVStack(alignment: .leading, spacing: 8) {
+            // Eager `VStack`, not `LazyVStack`: on macOS 26, a `LazyVStack` of
+            // variable-height category cards (65pt collapsed vs ~2000pt open)
+            // can enter a runaway `LazyLayoutViewCache.signalPrefetch()` /
+            // `AllItemsPhaseMutation` RunLoop livelock at 100% main-thread CPU.
+            // Every card header and row is pure SwiftUI with no AppKit
+            // controls, so building the ~15 categories eagerly avoids lazy
+            // prefetch estimation loops while staying fast.
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(groups, id: \.category) { group in
                     let isOpen = !model.collapsedCategories.contains(group.category)
                     // One card per group: the header, its bar and, when it is
@@ -713,7 +715,10 @@ struct MenuView: View {
             .frame(maxWidth: .infinity)
         } else {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
+                // Eager `VStack` avoids macOS 26's `LazyLayoutViewCache`
+                // prefetch livelock on variable-height cards inside a
+                // scroll view.
+                VStack(alignment: .leading, spacing: 8) {
                     projectSummary(projects)
                         .padding(.top, 6)
                         .padding(.bottom, 2)
@@ -826,60 +831,81 @@ struct MenuView: View {
     private func categoryHeader(
         _ category: StorageCategory, total: Int64, items: [StorageItem], hover: CardHover?
     ) -> some View {
-        HStack {
-            Button {
-                // Folding keeps the selection. A fold and a filter do the
-                // same thing to a row, and the footer counts what either one
-                // has taken off screen rather than either of them quietly
-                // editing the batch.
-                //
-                // Deliberately not in `withAnimation`: the rows are siblings
-                // of every other card in the scroll view, so animating this
-                // one card's height made the whole list re-lay out frame by
-                // frame. The chevron still turns; the rows appear at once.
-                if model.collapsedCategories.contains(category) {
-                    model.collapsedCategories.remove(category)
-                } else {
-                    model.collapsedCategories.insert(category)
-                }
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(model.collapsedCategories.contains(category) ? 0 : 90))
-                    .frame(width: 10)
-                    // The turn is the only part of opening a group that is
-                    // animated: animating the rows moved the whole list.
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15),
-                               value: model.collapsedCategories.contains(category))
+        let isCollapsed = model.collapsedCategories.contains(category)
+        let isSelected = model.isCategorySelected(category)
+        let isSelectable = model.categoryHasSelectableItems(category)
+        let toggleCollapse = {
+            // Folding keeps the selection. A fold and a filter do the
+            // same thing to a row, and the footer counts what either one
+            // has taken off screen rather than either of them quietly
+            // editing the batch.
+            //
+            // Deliberately not in `withAnimation`: the rows are siblings
+            // of every other card in the scroll view, so animating this
+            // one card's height made the whole list re-lay out frame by
+            // frame. The chevron still turns; the rows appear at once.
+            if model.collapsedCategories.contains(category) {
+                model.collapsedCategories.remove(category)
+            } else {
+                model.collapsedCategories.insert(category)
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(
-                model.collapsedCategories.contains(category)
-                    ? L("Expand %@", category.title)
-                    : L("Collapse %@", category.title)
-            )
+        }
+        return HStack {
+            // Pure SwiftUI controls throughout the header: native AppKit
+            // `Toggle(.checkbox)` and `Button` create `NSButton` platform
+            // views inside the scroll view whose environment/glass-context
+            // updates feed back into the hosting view's root graph on macOS 26.
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                .frame(width: 10, height: 18)
+                // The turn is the only part of opening a group that is
+                // animated: animating the rows moved the whole list.
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isCollapsed)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: toggleCollapse)
+                .accessibilityElement()
+                .accessibilityLabel(
+                    isCollapsed
+                        ? L("Expand %@", category.title)
+                        : L("Collapse %@", category.title)
+                )
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { toggleCollapse() }
 
-            Toggle(isOn: Binding(
-                get: { model.isCategorySelected(category) },
-                set: { model.setSelection(category, selected: $0) }
-            )) {
+            HStack(spacing: 6) {
+                CheckBoxGlyph(isChecked: isSelected, isDisabled: !isSelectable)
                 HStack(spacing: 7) {
                     CategoryIcon(category: category, hover: hover)
                     Text(category.title)
                         .fontWeight(.semibold)
                 }
+                .opacity(isSelectable ? 1 : 0.6)
             }
-            .toggleStyle(.checkbox)
-            .controlSize(.small)
-            .disabled(!model.categoryHasSelectableItems(category))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard isSelectable else { return }
+                model.setSelection(category, selected: !isSelected)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(category.title)
+            .accessibilityValue(isSelected ? L("Selected") : L("Not selected"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                guard isSelectable else { return }
+                model.setSelection(category, selected: !isSelected)
+            }
             if category == .projects, !model.idleProjectItems.isEmpty {
-                Button(L("Idle %lld days: %lld", ScanModel.idleProjectDays, model.idleProjectItems.count)) {
-                    model.selectIdleProjects()
-                }
-                .buttonStyle(.link)
-                .font(.caption)
-                .help(L("Select the build folders of projects whose own files nobody has changed in this long. Each is recreated by its build or install command."))
+                let idleLabel = L("Idle %lld days: %lld", ScanModel.idleProjectDays, model.idleProjectItems.count)
+                Text(idleLabel)
+                    .font(.caption)
+                    .foregroundStyle(Color.accentColor)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.selectIdleProjects() }
+                    .help(L("Select the build folders of projects whose own files nobody has changed in this long. Each is recreated by its build or install command."))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { model.selectIdleProjects() }
             }
             Spacer()
             // A category whose sizes are all unmeasurable — APFS never reports

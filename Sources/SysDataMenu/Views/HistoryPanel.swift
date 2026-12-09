@@ -30,7 +30,7 @@ struct HistoryPanel: View {
                 // constraint loop (#18), and rendering this one logged the
                 // same reentrancy warning.
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 10) {
                         if let focus { whySection(focus) }
                         if !returned.isEmpty { returnedSection }
                         if !growth.isEmpty { growthSection }

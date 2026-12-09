@@ -112,34 +112,17 @@ struct ItemRow: View {
     /// a list of rows each carrying one put hundreds of them inside the
     /// scroll view. A `Canvas` keeps the box and its tick in one layer.
     private var checkbox: some View {
-        Canvas { context, size in
-            let box = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
-            let shape = Path(roundedRect: box, cornerRadius: 3.5)
-            if isSelected {
-                context.fill(shape, with: .color(.accentColor))
-                var tick = Path()
-                tick.move(to: CGPoint(x: size.width * 0.24, y: size.height * 0.52))
-                tick.addLine(to: CGPoint(x: size.width * 0.43, y: size.height * 0.70))
-                tick.addLine(to: CGPoint(x: size.width * 0.78, y: size.height * 0.31))
-                context.stroke(
-                    tick, with: .color(.white),
-                    style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)
-                )
-            } else {
-                context.stroke(shape, with: .color(.secondary.opacity(0.55)), lineWidth: 1)
-            }
-        }
-        .frame(width: 14, height: 14)
-        .contentShape(Rectangle())
-        .opacity(item.action.isManual ? 0 : 1)
-        .allowsHitTesting(!item.action.isManual && !isBusy)
-        .onTapGesture { onToggle(!isSelected) }
-        .padding(.top, 2)
-        .accessibilityElement()
-        .accessibilityLabel(L("Select %@", item.name))
-        .accessibilityValue(isSelected ? L("Selected") : L("Not selected"))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onToggle(!isSelected) }
+        CheckBoxGlyph(isChecked: isSelected)
+            .contentShape(Rectangle())
+            .opacity(item.action.isManual ? 0 : 1)
+            .allowsHitTesting(!item.action.isManual && !isBusy)
+            .onTapGesture { onToggle(!isSelected) }
+            .padding(.top, 2)
+            .accessibilityElement()
+            .accessibilityLabel(L("Select %@", item.name))
+            .accessibilityValue(isSelected ? L("Selected") : L("Not selected"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onToggle(!isSelected) }
     }
 
     private func details(idleDays: Int?) -> some View {
@@ -158,18 +141,17 @@ struct ItemRow: View {
                     idleBadge(idle)
                 }
             }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                if !isIdleProject, let idle {
-                    // Only appears past a fortnight, so it marks the rows
-                    // where age is the deciding fact rather than repeating
-                    // "in use" on every line.
-                    Text(idle)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.tertiary)
-                    Text("·")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
+            if !isIdleProject, let idle {
+                // Only appears past a fortnight, so it marks the rows
+                // where age is the deciding fact rather than repeating
+                // "in use" on every line. Composed as a single `Text`
+                // rather than an `HStack(alignment: .firstTextBaseline)` so
+                // layout never runs explicit-alignment queries across rows.
+                Text("\(Text(idle).font(.caption.weight(.medium)).foregroundStyle(.tertiary)) \(Text("·").foregroundStyle(.tertiary)) \(Text(item.detail))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            } else {
                 Text(item.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)

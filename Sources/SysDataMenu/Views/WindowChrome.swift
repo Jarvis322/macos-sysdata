@@ -373,3 +373,39 @@ struct ClearHoverOnScroll: ViewModifier {
         .onDisappear { CardHover.setScrolling(false) }
     }
 }
+
+/// Pure-SwiftUI checkbox drawn in a single `Canvas` layer.
+///
+/// A native `Toggle(.checkbox)` hosts an AppKit `NSButton` (`PlatformViewChild`)
+/// inside the scroll view. On macOS 26, AppKit's glass material environment
+/// propagation (`NSView.adoptEnvironment` / `computed_effectiveGlassMaterialContext`)
+/// on hosted controls inside a scroll view invalidates the hosting view's root
+/// dependency context during layout passes; drawing the box in `Canvas` keeps
+/// the scrollable list free of AppKit controls while keeping the box and its
+/// tick in one layer.
+struct CheckBoxGlyph: View {
+    let isChecked: Bool
+    var isDisabled: Bool = false
+
+    var body: some View {
+        Canvas { context, size in
+            let box = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
+            let shape = Path(roundedRect: box, cornerRadius: 3.5)
+            if isChecked {
+                context.fill(shape, with: .color(.accentColor))
+                var tick = Path()
+                tick.move(to: CGPoint(x: size.width * 0.24, y: size.height * 0.52))
+                tick.addLine(to: CGPoint(x: size.width * 0.43, y: size.height * 0.70))
+                tick.addLine(to: CGPoint(x: size.width * 0.78, y: size.height * 0.31))
+                context.stroke(
+                    tick, with: .color(.white),
+                    style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)
+                )
+            } else {
+                context.stroke(shape, with: .color(.secondary.opacity(0.55)), lineWidth: 1)
+            }
+        }
+        .frame(width: 14, height: 14)
+        .opacity(isDisabled ? 0.35 : 1)
+    }
+}

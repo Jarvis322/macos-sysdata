@@ -185,6 +185,9 @@ final class ScanModel {
     init(scansAutomatically: Bool = true, items: [StorageItem] = []) {
         self.scansAutomatically = scansAutomatically
         self.items = items
+        if !scansAutomatically, !items.isEmpty {
+            hasScanned = true
+        }
         hiddenIDs = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
         if scansAutomatically {
             // Before the first scan measures them as part of their folders.
