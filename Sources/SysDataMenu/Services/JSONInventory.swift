@@ -102,6 +102,5 @@ enum JSONInventory {
             output.write(data)
             output.write(Data("\n".utf8))
         }
-        await ScanCache.shared.flushPendingSave()
     }
 }

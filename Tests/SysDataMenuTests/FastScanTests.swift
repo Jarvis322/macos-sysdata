@@ -4,8 +4,9 @@ import Testing
 
 /// Verifies `FastWalker` (`getattrlistbulk`) and `ScanCache` correctness:
 /// allocated sizes, modification cutoff filtering, symlink safety, and
-/// immediate invalidation after mutations.
-@Suite struct FastScanTests {
+/// immediate invalidation after mutations. Serialized because the scan cache
+/// is shared: one test's scan would keep another's answers alive.
+@Suite(.serialized) struct FastScanTests {
     @Test func fastWalkerRespectsCutoffAndSymlinks() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appending(path: "sysdata-fastwalker-\(UUID().uuidString)")
@@ -176,45 +177,6 @@ import Testing
         #expect(cachedLeaf?.lastModified != nil)
     }
 
-    @Test func scanCacheBinaryCodecRoundTripsAndRejectsCorruptInput() {
-        let payload = ScanCache.DiskPayload(
-            version: ScanCache.schemaVersion,
-            volumeUUID: "11111111-2222-3333-4444-555555555555",
-            eventID: 987_654_321,
-            measurements: [
-                "/Users/test/a": .init(bytes: 12_345_678, lastModified: Date(timeIntervalSince1970: 1_700_000_000.25)),
-                "/Users/test/empty": .init(bytes: 0, lastModified: nil),
-            ],
-            directorySizes: [
-                "/Users/test/lib": .init(
-                    skippingFingerprint: 0xDEAD_BEEF_CAFE_BABE,
-                    maxDepth: 3,
-                    skippedUnderRoot: ["/Users/test/lib/Caches"],
-                    sizes: ["/Users/test/lib": 500_000_000, "/Users/test/lib/sub": 400_000_000]
-                ),
-            ],
-            commands: [
-                "simctl": .init(output: Data("{\"devices\":{}}".utf8), watchedPaths: ["/Users/test/Library/Developer"]),
-                "empty-cmd": .init(output: nil, watchedPaths: []),
-            ],
-            projectActivities: [
-                "/Users/test/dev/app": .init(date: Date(timeIntervalSince1970: 1_710_000_000.5)),
-                "/Users/test/dev/empty": .init(date: nil),
-            ]
-        )
-
-        let encoded = ScanCache.encodeBinary(payload)
-        let decoded = ScanCache.decodeBinary(encoded)
-        #expect(decoded == payload)
-
-        // Corrupt magic, truncated buffer, and trailing garbage must all be rejected cleanly.
-        var badMagic = encoded
-        badMagic[0] ^= 0xFF
-        #expect(ScanCache.decodeBinary(badMagic) == nil)
-        #expect(ScanCache.decodeBinary(encoded.prefix(encoded.count / 2)) == nil)
-        #expect(ScanCache.decodeBinary(encoded + Data([0x00])) == nil)
-    }
-
     @Test func latestModificationDateSkipsPackagesAndRespectsCache() async throws {
         let fm = FileManager.default
         let project = fm.temporaryDirectory.appending(path: "sysdata-proj-act-\(UUID().uuidString)")
@@ -251,44 +213,50 @@ import Testing
         #expect(updatedDays == 2)
     }
 
-    @Test func directorySizesIgnoresDirtyEventsInsideSkippedSubtrees() {
-        let root = "/Users/test/Library"
-        let entry = ScanCache.CachedDirectorySizes(
-            skippingFingerprint: 42,
-            maxDepth: 3,
-            skippedUnderRoot: [
-                "/Users/test/Library/Application Support/Google",
-                "/Users/test/Library/Caches",
-            ],
-            sizes: [root: 1_000_000_000]
-        )
+    /// A total that FSEvents would never invalidate, such as a log growing
+    /// through a handle that stays open, must not reach the next scan.
+    @Test func measurementsDoNotOutliveTheScan() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: "sysdata-outlive-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let log = root.appending(path: "app.log")
+        try Data(count: 100_000).write(to: log)
 
-        // Normal write strictly inside a skipped subtree must NOT invalidate `~/Library`.
-        let skippedDirty: Set<String> = [
-            "/Users/test/Library/Application Support/Google/Chrome/Default/WebStorage",
-            "/Users/test/Library/Caches/com.apple.Safari/fsCachedData",
-        ]
-        let skippedAncestors: Set<String> = [
-            root, "/Users/test/Library/Application Support",
-            "/Users/test/Library/Application Support/Google",
-            "/Users/test/Library/Caches",
-        ]
-        #expect(!ScanCache.shouldInvalidateDirectorySizes(
-            root, entry: entry, dirtyAncestors: skippedAncestors,
-            dirtyPaths: skippedDirty, recursiveDirtyPaths: []
+        let first = await ScanCache.shared.withActiveScan { await DiskSize.measure(at: root) }
+
+        let handle = try FileHandle(forWritingTo: log)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(repeating: 0x6C, count: 2_000_000))
+        // Flushed so the blocks are allocated, but still open, as a log is.
+        try handle.synchronize()
+        defer { try? handle.close() }
+
+        let second = await ScanCache.shared.withActiveScan { await DiskSize.measure(at: root) }
+        #expect(second.bytes >= first.bytes + 1_900_000)
+    }
+
+    /// Measuring one folder and then the folder holding it, in the same scan,
+    /// counts a file hard-linked between it and a sibling once (#31).
+    @Test func childTotalWithOutsideLinkIsNotReusedByItsParent() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: "sysdata-hl-parent-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let first = root.appending(path: "R")
+        let second = root.appending(path: "T")
+        try fm.createDirectory(at: first, withIntermediateDirectories: true)
+        try fm.createDirectory(at: second, withIntermediateDirectories: true)
+        let original = first.appending(path: "shared.bin")
+        try Data(repeating: 0x42, count: 2_000_000).write(to: original)
+        try fm.linkItem(at: original, to: second.appending(path: "shared.bin"))
+        let sharedSize = Int64(try #require(
+            original.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize
         ))
 
-        // Write outside skipped subtrees MUST invalidate `~/Library`.
-        let unskippedDirty: Set<String> = ["/Users/test/Library/Application Support/UnknownApp/data"]
-        #expect(ScanCache.shouldInvalidateDirectorySizes(
-            root, entry: entry, dirtyAncestors: [root, "/Users/test/Library/Application Support"],
-            dirtyPaths: unskippedDirty, recursiveDirtyPaths: []
-        ))
-
-        // Dropped/recursive event MUST invalidate conservatively.
-        #expect(ScanCache.shouldInvalidateDirectorySizes(
-            root, entry: entry, dirtyAncestors: skippedAncestors,
-            dirtyPaths: skippedDirty, recursiveDirtyPaths: ["/Users/test/Library/Caches"]
-        ))
+        let parent = await ScanCache.shared.withActiveScan {
+            _ = await DiskSize.measure(at: first)
+            return await DiskSize.measure(at: root)
+        }
+        #expect(parent.bytes == sharedSize)
     }
 }

@@ -35,12 +35,8 @@ struct SimulatorProbe: StorageProbe {
     func probe() async -> [StorageItem] {
         let sharedDyld = root.appending(path: "Caches/dyld")
         let systemDyld = URL(fileURLWithPath: "/Library/Developer/CoreSimulator/Caches/dyld")
-        let simDevicePaths = [
-            URL.home("Library/Developer/CoreSimulator/Devices").path,
-            "/Library/Developer/CoreSimulator/Images",
-        ]
 
-        async let devicesJSON = ProbeSupport.json(xcrun, ["simctl", "list", "devices", "-j"], watchedPaths: simDevicePaths)
+        async let devicesJSON = ProbeSupport.json(xcrun, ["simctl", "list", "devices", "-j"])
         async let sharedDyldBytes: Int64 = sharedDyld.exists ? DiskSize.allocated(at: sharedDyld) : 0
         async let systemDyldItem = ProbeSupport.directoryItem(
             id: "sim-system-dyld",
@@ -172,19 +168,10 @@ struct SimulatorProbe: StorageProbe {
 
 struct RuntimeProbe: StorageProbe {
     func probe() async -> [StorageItem] {
-        let runtimePaths = [
-            "/Library/Developer/CoreSimulator/Images",
-            "/Library/Developer/CoreSimulator/Volumes",
-            "/Applications",
-        ]
-        let simDevicePaths = [
-            URL.home("Library/Developer/CoreSimulator/Devices").path,
-            "/Library/Developer/CoreSimulator/Images",
-        ]
-        // Run all three simctl queries concurrently (and coalesce + cache via FSEvents).
-        async let runtimeJSON = ProbeSupport.json(xcrun, ["simctl", "runtime", "list", "-j"], watchedPaths: runtimePaths)
-        async let matchJSON = ProbeSupport.json(xcrun, ["simctl", "runtime", "match", "list", "-j"], watchedPaths: runtimePaths)
-        async let devicesJSON = ProbeSupport.json(xcrun, ["simctl", "list", "devices", "-j"], watchedPaths: simDevicePaths)
+        // Run all three simctl queries concurrently; a scan runs each once.
+        async let runtimeJSON = ProbeSupport.json(xcrun, ["simctl", "runtime", "list", "-j"])
+        async let matchJSON = ProbeSupport.json(xcrun, ["simctl", "runtime", "match", "list", "-j"])
+        async let devicesJSON = ProbeSupport.json(xcrun, ["simctl", "list", "devices", "-j"])
 
         guard let json = await runtimeJSON else { return [] }
         let chosenBuilds = await matchJSON.map(Self.chosenBuilds)

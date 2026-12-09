@@ -77,12 +77,10 @@ enum ProbeSupport {
     }
 
     /// Runs a JSON-producing command and decodes its top-level object.
-    /// Identical commands within the same scan are coalesced, and when
-    /// `watchedPaths` is provided, results persist across scans while none of
-    /// those directories change in FSEvents.
-    static func json(_ executable: String, _ arguments: [String], watchedPaths: [String] = []) async -> [String: Any]? {
+    /// Identical commands within the same scan run once.
+    static func json(_ executable: String, _ arguments: [String]) async -> [String: Any]? {
         let key = ([executable] + arguments).joined(separator: "\u{0}")
-        guard let data = await ScanCache.shared.coalescedCommand(key: key, watchedPaths: watchedPaths, run: {
+        guard let data = await ScanCache.shared.coalescedCommand(key: key, run: {
             guard let result = try? await Shell.run(executable, arguments, mergeStderr: false, timeout: Shell.probeTimeout),
                   result.succeeded else { return nil }
             return result.output.data(using: .utf8)
@@ -99,7 +97,6 @@ enum ProbeSupport {
     static func activeDeveloperDirectory() async -> String? {
         guard let data = await ScanCache.shared.coalescedCommand(
             key: "xcode-select\u{0}-p",
-            watchedPaths: ["/var/db", "/Library/Preferences"],
             run: {
                 guard let result = try? await Shell.run(
                     "/usr/bin/xcode-select", ["-p"], mergeStderr: false, timeout: Shell.probeTimeout

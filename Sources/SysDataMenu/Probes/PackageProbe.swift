@@ -54,14 +54,8 @@ struct PackageProbe: StorageProbe {
         // it leaves the store on disk, and from then on nothing references it
         // and nothing reports it.
         if let pnpm = Shell.which("pnpm") {
-            let pnpmWatched = [
-                URL.home(".config/pnpm").path,
-                URL.home("Library/Preferences/pnpm").path,
-                URL.home(".npmrc").path,
-            ]
             if let data = await ScanCache.shared.coalescedCommand(
                 key: "\(pnpm)\u{0}store\u{0}path",
-                watchedPaths: pnpmWatched,
                 run: {
                     guard let result = try? await Shell.run(pnpm, ["store", "path"], mergeStderr: false, timeout: Shell.probeTimeout),
                           result.succeeded else { return nil }

@@ -270,6 +270,12 @@ enum FastWalker {
             hardLinks: hardLinks,
             progress: progress
         )
+        // Only a total whose hard links all stay inside the folder can stand
+        // in for walking it again: a parent walked later would otherwise count
+        // a link that leads outside once here and once where it leads (#31).
+        if cacheSubtrees, result.isSelfContainedForCache {
+            ScanCache.shared.storeMeasurement(result.measurement, forRealPath: realRoot)
+        }
         return result.measurement
     }
 
