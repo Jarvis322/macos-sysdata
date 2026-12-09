@@ -101,7 +101,15 @@ struct AppCacheProbe: StorageProbe {
     ]
 
     func probe() async -> [StorageItem] {
-        async let entryItems = ProbeSupport.items(for: Self.entries) { entry in
+        // Safari's and other apps' caches live in their containers, which
+        // are left alone until Full Disk Access covers them all at once.
+        let readable = ProbeSupport.hasFullDiskAccess
+            ? Self.entries
+            : Self.entries.filter { entry in
+                let path = URL.home(entry.path).path
+                return !ProbeSupport.protectedLocations.contains { path.hasPrefix($0.path + "/") }
+            }
+        async let entryItems = ProbeSupport.items(for: readable) { entry in
             let url = URL.home(entry.path)
             return await ProbeSupport.directoryItem(
                 id: "cache-\(entry.id)", category: .apps, name: entry.name, detail: entry.detail,
