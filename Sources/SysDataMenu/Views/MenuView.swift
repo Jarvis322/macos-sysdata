@@ -1272,59 +1272,54 @@ private struct CategoryHeaderView: View {
             }
         }
         HStack {
-            // Pure SwiftUI controls throughout the header: native AppKit
-            // `Toggle(.checkbox)` and `Button` create `NSButton` platform
-            // views inside the scroll view whose environment/glass-context
-            // updates feed back into the hosting view's root graph on macOS 26.
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                .frame(width: 10, height: 18)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isCollapsed)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: toggleCollapse)
-                .accessibilityElement()
-                .accessibilityLabel(
-                    isCollapsed
-                        ? L("Expand %@", category.title)
-                        : L("Collapse %@", category.title)
-                )
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { toggleCollapse() }
+            // Plain-style buttons rather than `Toggle(.checkbox)` or bordered
+            // buttons: those are `NSButton` platform views, whose updates fed
+            // back into the hosting view's root graph inside the scroll view
+            // on macOS 26 (#34). A plain button is drawn by SwiftUI and still
+            // takes keyboard focus and reads as a button to VoiceOver.
+            Button(action: toggleCollapse) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                    .frame(width: 10, height: 18)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isCollapsed)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                isCollapsed
+                    ? L("Expand %@", category.title)
+                    : L("Collapse %@", category.title)
+            )
 
-            HStack(spacing: 6) {
-                CheckBoxGlyph(isChecked: isSelected, isDisabled: !hasSelectableItems)
-                HStack(spacing: 7) {
-                    CategoryIcon(category: category, hover: hover)
-                    Text(category.title)
-                        .fontWeight(.semibold)
-                }
-                .opacity(hasSelectableItems ? 1 : 0.6)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard hasSelectableItems else { return }
+            Button {
                 model.setSelection(category, selected: !isSelected)
+            } label: {
+                HStack(spacing: 6) {
+                    CheckBoxGlyph(isChecked: isSelected, isDisabled: !hasSelectableItems)
+                    HStack(spacing: 7) {
+                        CategoryIcon(category: category, hover: hover)
+                        Text(category.title)
+                            .fontWeight(.semibold)
+                    }
+                    .opacity(hasSelectableItems ? 1 : 0.6)
+                }
+                .contentShape(Rectangle())
             }
-            .accessibilityElement(children: .combine)
+            .buttonStyle(.plain)
+            .disabled(!hasSelectableItems)
             .accessibilityLabel(category.title)
             .accessibilityValue(isSelected ? L("Selected") : L("Not selected"))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction {
-                guard hasSelectableItems else { return }
-                model.setSelection(category, selected: !isSelected)
-            }
+
             if category == .projects, idleProjectCount > 0 {
-                let idleLabel = L("Idle %lld days: %lld", ScanModel.idleProjectDays, idleProjectCount)
-                Text(idleLabel)
-                    .font(.caption)
-                    .foregroundStyle(Color.accentColor)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.selectIdleProjects() }
-                    .help(L("Select the build folders of projects whose own files nobody has changed in this long. Each is recreated by its build or install command."))
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { model.selectIdleProjects() }
+                Button(L("Idle %lld days: %lld", ScanModel.idleProjectDays, idleProjectCount)) {
+                    model.selectIdleProjects()
+                }
+                .buttonStyle(.plain)
+                .font(.caption)
+                .foregroundStyle(Color.accentColor)
+                .help(L("Select the build folders of projects whose own files nobody has changed in this long. Each is recreated by its build or install command."))
             }
             Spacer()
             Text(isUnmeasurable ? "—" : total.byteString)
