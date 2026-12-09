@@ -10,7 +10,7 @@ import SwiftUI
 /// with. System Data is split by how much thought deleting it needs, in the
 /// same green, orange and grey as the badges; everything else on the disk is
 /// one quiet part, and free space is the faint remainder.
-struct DiskOverview: View {
+struct DiskOverview: View, Equatable {
     let safe: Int64
     let review: Int64
     let manual: Int64
@@ -33,6 +33,26 @@ struct DiskOverview: View {
     var justFreed: Int64?
     /// System Data at each recent scan, oldest first. Under two, no trend.
     var trend: [Int64] = []
+    /// Disabled while a scan is streaming partial results 4x/sec so Swift Charts
+    /// does not continuously animate frames while the user scrolls.
+    var animatesUpdates = true
+
+    nonisolated static func == (lhs: DiskOverview, rhs: DiskOverview) -> Bool {
+        lhs.safe == rhs.safe
+            && lhs.review == rhs.review
+            && lhs.manual == rhs.manual
+            && lhs.free == rhs.free
+            && lhs.capacity == rhs.capacity
+            && lhs.purgeable == rhs.purgeable
+            && lhs.pulse == rhs.pulse
+            && lhs.showsGrowthArrow == rhs.showsGrowthArrow
+            && lhs.allSafeSelected == rhs.allSafeSelected
+            && lhs.canSelectSafe == rhs.canSelectSafe
+            && lhs.canPlan == rhs.canPlan
+            && lhs.justFreed == rhs.justFreed
+            && lhs.trend == rhs.trend
+            && lhs.animatesUpdates == rhs.animatesUpdates
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered: Slice?
@@ -130,7 +150,7 @@ struct DiskOverview: View {
             }
             .chartLegend(.hidden)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovered)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: [safe, review, manual, free])
+            .animation(reduceMotion || !animatesUpdates ? nil : .smooth(duration: 0.5), value: [safe, review, manual, free])
 
             VStack(spacing: 1) {
                 if let justFreed {
@@ -289,12 +309,10 @@ struct DiskOverview: View {
                 .chartYScale(domain: floor...ceiling)
                 .chartXScale(domain: 0...(trend.count - 1))
                 .frame(height: 34)
-                // Drawn in from the left, once, with the ring.
-                .mask(alignment: .leading) {
-                    GeometryReader { geometry in
-                        Rectangle().frame(width: geometry.size.width * progress)
-                    }
-                }
+                // Drawn in from the left, once, with the ring; once finished,
+                // drop the GeometryReader mask so it never participates in
+                // subsequent layout passes.
+                .modifier(OptionalProgressMask(progress: progress))
                 .accessibilityHidden(true)
             }
             HStack(spacing: 4) {
@@ -311,6 +329,22 @@ struct DiskOverview: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .monospacedDigit()
+        }
+    }
+}
+
+private struct OptionalProgressMask: ViewModifier {
+    let progress: Double
+
+    func body(content: Content) -> some View {
+        if progress >= 1 {
+            content
+        } else {
+            content.mask(alignment: .leading) {
+                GeometryReader { geometry in
+                    Rectangle().frame(width: geometry.size.width * progress)
+                }
+            }
         }
     }
 }

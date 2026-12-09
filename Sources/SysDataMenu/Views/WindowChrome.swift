@@ -252,6 +252,9 @@ final class CardHover {
     /// While the list is moving, no card may light up: a card sliding under a
     /// still pointer would otherwise schedule a glow that outlives the scroll.
     @ObservationIgnored private static var scrolling = false
+    /// Read by row hover handlers so rows sliding under a stationary pointer
+    /// never schedule hover tasks or animations mid-scroll.
+    static var isScrolling: Bool { scrolling }
 
     /// Waits for the pointer to settle: scrolling moves a new card under a
     /// still pointer, and each one would otherwise re-light and un-light.
@@ -374,38 +377,40 @@ struct ClearHoverOnScroll: ViewModifier {
     }
 }
 
-/// Pure-SwiftUI checkbox drawn in a single `Canvas` layer.
+/// Pure-SwiftUI checkbox drawn with lightweight vector shapes rather than
+/// `Toggle(.checkbox)` or `Canvas`.
 ///
-/// A native `Toggle(.checkbox)` hosts an AppKit `NSButton` (`PlatformViewChild`)
-/// inside the scroll view. On macOS 26, AppKit's glass material environment
-/// propagation (`NSView.adoptEnvironment` / `computed_effectiveGlassMaterialContext`)
-/// on hosted controls inside a scroll view invalidates the hosting view's root
-/// dependency context during layout passes; drawing the box in `Canvas` keeps
-/// the scrollable list free of AppKit controls while keeping the box and its
-/// tick in one layer.
+/// A native `Toggle(.checkbox)` hosts an AppKit `NSButton` (`PlatformViewChild`),
+/// and a per-row `Canvas` allocates a separate Metal `IOSurface` (`RBDrawingLayer`
+/// / `RBSurfaceContentsLayer`) for every visible row inside the scroll view.
+/// Plain vector shapes need neither AppKit views nor per-row bitmap surfaces.
 struct CheckBoxGlyph: View {
     let isChecked: Bool
     var isDisabled: Bool = false
 
     var body: some View {
-        Canvas { context, size in
-            let box = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
-            let shape = Path(roundedRect: box, cornerRadius: 3.5)
+        ZStack {
             if isChecked {
-                context.fill(shape, with: .color(.accentColor))
-                var tick = Path()
-                tick.move(to: CGPoint(x: size.width * 0.24, y: size.height * 0.52))
-                tick.addLine(to: CGPoint(x: size.width * 0.43, y: size.height * 0.70))
-                tick.addLine(to: CGPoint(x: size.width * 0.78, y: size.height * 0.31))
-                context.stroke(
-                    tick, with: .color(.white),
-                    style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)
-                )
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                    .fill(Color.accentColor)
+                CheckmarkShape()
+                    .stroke(.white, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
             } else {
-                context.stroke(shape, with: .color(.secondary.opacity(0.55)), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                    .strokeBorder(.secondary.opacity(0.55), lineWidth: 1)
             }
         }
         .frame(width: 14, height: 14)
         .opacity(isDisabled ? 0.35 : 1)
+    }
+}
+
+private struct CheckmarkShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var tick = Path()
+        tick.move(to: CGPoint(x: rect.width * 0.24, y: rect.height * 0.52))
+        tick.addLine(to: CGPoint(x: rect.width * 0.43, y: rect.height * 0.70))
+        tick.addLine(to: CGPoint(x: rect.width * 0.78, y: rect.height * 0.31))
+        return tick
     }
 }

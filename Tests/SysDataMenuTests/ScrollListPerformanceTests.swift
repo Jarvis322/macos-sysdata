@@ -69,7 +69,16 @@ import Testing
             + Double(info.system_time.seconds) + Double(info.system_time.microseconds) / 1e6
     }
 
-    @Test func categoryListHostsNoAppKitButtonsAndStaysIdle() {
+    private static func collectLayerClassNames(in layer: CALayer?) -> [String] {
+        guard let layer else { return [] }
+        var names = [String(describing: type(of: layer))]
+        for sublayer in layer.sublayers ?? [] {
+            names.append(contentsOf: collectLayerClassNames(in: sublayer))
+        }
+        return names
+    }
+
+    @Test func categoryListHostsNoAppKitButtonsOrCanvasSurfacesAndStaysIdle() {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
 
@@ -96,6 +105,13 @@ import Testing
             // Every category header and row must be pure SwiftUI so scrolling
             // never drives AppKit PlatformViewChild environment updates.
             #expect(Self.collectButtons(in: documentView).isEmpty)
+            // No Canvas / RenderBox image-queue layers inside the scroll list:
+            // per-row or per-card Metal IOSurfaces stall scrolling in
+            // RB::SurfacePool::wait_image_queue.
+            let layerNames = Self.collectLayerClassNames(in: documentView.layer)
+            #expect(!layerNames.contains("RBDrawingLayer"))
+            #expect(!layerNames.contains("RBSurfaceContentsLayer"))
+            #expect(!layerNames.contains("RBImageQueueLayer"))
         }
 
         // Scroll through the list, toggle collapse, and resize across the 620pt
@@ -123,5 +139,59 @@ import Testing
         window.contentView = nil
 
         #expect(cpuElapsed / wallElapsed < 0.2)
+    }
+
+    @Test func isolatedRowAndCategoryStatesStaySynchronized() {
+        let items = Self.makeItems()
+        let model = ScanModel(scansAutomatically: false, items: items)
+        model.expandAllCategories()
+
+        let appsState = model.categoryState(for: .apps)
+        let toolsState = model.categoryState(for: .tools)
+        let firstApp = items.first { $0.category == .apps && !$0.action.isManual }!
+        let rowState = model.rowState(for: firstApp.id)
+
+        #expect(!appsState.isCollapsed)
+        #expect(!appsState.isSelected)
+        #expect(!rowState.isSelected)
+
+        // Collapse one category: only that category's state flips.
+        model.collapsedCategories.insert(.apps)
+        #expect(appsState.isCollapsed)
+        #expect(!toolsState.isCollapsed)
+
+        model.collapseAllCategories()
+        #expect(appsState.isCollapsed)
+        #expect(toolsState.isCollapsed)
+
+        model.expandAllCategories()
+        #expect(!appsState.isCollapsed)
+        #expect(!toolsState.isCollapsed)
+
+        // Select one row: its rowState updates, whole category not yet selected.
+        model.setSelection(firstApp, selected: true, extendingRange: false, selectableItems: items)
+        #expect(rowState.isSelected)
+        #expect(!appsState.isSelected)
+
+        // Select whole category: categoryState becomes selected.
+        model.setSelection(.apps, selected: true)
+        #expect(appsState.isSelected)
+        #expect(!toolsState.isSelected)
+
+        // Filter down to firstApp only while firstApp is selected: still selected.
+        model.filterText = firstApp.name
+        #expect(appsState.isSelected)
+
+        // Clear selection: both row and category clear.
+        model.clearSelection()
+        #expect(!rowState.isSelected)
+        #expect(!appsState.isSelected)
+
+        // Select safe: safe row becomes selected.
+        model.filterText = ""
+        model.selectAllSafe()
+        #expect(rowState.isSelected)
+        model.clearSelection()
+        #expect(!rowState.isSelected)
     }
 }
