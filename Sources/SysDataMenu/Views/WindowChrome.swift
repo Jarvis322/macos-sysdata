@@ -80,77 +80,107 @@ struct ScanButton: View {
     }
 }
 
-/// An SF Symbol rotated by Core Animation on its backing layer so the render
-/// server drives every frame and SwiftUI does no main-thread work while a scan
-/// runs.
-private struct SpinningSymbol: NSViewRepresentable {
+/// An SF Symbol rotated by Core Animation, so the render server drives every
+/// frame and SwiftUI does no main-thread work while a scan runs.
+struct SpinningSymbol: NSViewRepresentable {
     let symbolName: String
     let pointSize: CGFloat
     let weight: NSFont.Weight
 
-    func makeNSView(context: Context) -> SpinningSymbolNSView {
-        let view = SpinningSymbolNSView()
-        view.configure(symbolName: symbolName, pointSize: pointSize, weight: weight)
-        return view
+    func makeNSView(context: Context) -> SpinningSymbolView {
+        SpinningSymbolView()
     }
 
-    func updateNSView(_ view: SpinningSymbolNSView, context: Context) {
+    func updateNSView(_ view: SpinningSymbolView, context: Context) {
         view.configure(symbolName: symbolName, pointSize: pointSize, weight: weight)
     }
+}
 
-    final class SpinningSymbolNSView: NSView {
-        private let imageView = NSImageView()
-        private static let animationKey = "sysdata.spin"
+/// The symbol is drawn into a sublayer this view owns. AppKit rewrites the
+/// position of a view's own layer on every layout, so rotating that layer
+/// about its centre would pull the symbol half its size towards a corner.
+final class SpinningSymbolView: NSView {
+    let symbolLayer = CALayer()
+    private var image: NSImage?
+    private static let animationKey = "spin"
 
-        override init(frame frameRect: NSRect) {
-            super.init(frame: frameRect)
-            wantsLayer = true
-            imageView.wantsLayer = true
-            imageView.imageScaling = .scaleNone
-            imageView.contentTintColor = .tertiaryLabelColor
-            addSubview(imageView)
-        }
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.addSublayer(symbolLayer)
+    }
 
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { nil }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
 
-        func configure(symbolName: String, pointSize: CGFloat, weight: NSFont.Weight) {
-            let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
-            imageView.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
-                .withSymbolConfiguration(config)
-            ensureSpinning()
-        }
+    func configure(symbolName: String, pointSize: CGFloat, weight: NSFont.Weight) {
+        image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: pointSize, weight: weight))
+        drawSymbol()
+        needsLayout = true
+    }
 
-        override func layout() {
-            super.layout()
-            imageView.frame = bounds
-            if let layer = imageView.layer {
-                layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-                layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
-                layer.bounds = bounds
-            }
-            ensureSpinning()
-        }
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        symbolLayer.bounds = CGRect(origin: .zero, size: image?.size ?? .zero)
+        symbolLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        CATransaction.commit()
+    }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if window != nil {
-                ensureSpinning()
-            } else {
-                imageView.layer?.removeAnimation(forKey: Self.animationKey)
-            }
-        }
-
-        private func ensureSpinning() {
-            guard let layer = imageView.layer, layer.animation(forKey: Self.animationKey) == nil else { return }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        drawSymbol()
+        if window == nil {
+            symbolLayer.removeAnimation(forKey: Self.animationKey)
+        } else if symbolLayer.animation(forKey: Self.animationKey) == nil {
             let animation = CABasicAnimation(keyPath: "transform.rotation.z")
             animation.fromValue = 0
-            animation.toValue = -Double.pi * 2
+            animation.toValue = -Double.pi * 2 // clockwise, as the symbol points
             animation.duration = 1.2
             animation.repeatCount = .infinity
-            animation.isRemovedOnCompletion = false
-            layer.add(animation, forKey: Self.animationKey)
+            symbolLayer.add(animation, forKey: Self.animationKey)
         }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        drawSymbol()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        drawSymbol()
+    }
+
+    /// A layer cannot tint a template image, so the symbol is drawn in the
+    /// label colour of the current appearance and redrawn when that changes.
+    /// It is rasterised here: an NSImage drawing handler would run later,
+    /// under whatever appearance is current then.
+    private func drawSymbol() {
+        guard let image else { return }
+        let scale = window?.backingScaleFactor ?? 2
+        let size = image.size
+        guard size.width > 0, size.height > 0, let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int((size.width * scale).rounded(.up)),
+            pixelsHigh: Int((size.height * scale).rounded(.up)),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { return }
+        bitmap.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let rect = NSRect(origin: .zero, size: size)
+            image.draw(in: rect)
+            NSColor.tertiaryLabelColor.set()
+            rect.fill(using: .sourceIn)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        symbolLayer.contentsScale = scale
+        symbolLayer.contents = bitmap.cgImage
     }
 }
 
