@@ -16,6 +16,9 @@ Versions up to and including v0.3.7 were released under the MIT License; see
   updates only that row or card, rows draw without Metal surfaces, and
   a scroll livelock seen on macOS 26 is gone. Thanks to @lzuliuyun
   (#34).
+- **Safari's cache waits for Full Disk Access.** It sits in Safari's
+  container, which the scan otherwise leaves alone until access is
+  granted, but it was measured anyway.
 
 ## v1.14.2 — 2026-12-09
 
