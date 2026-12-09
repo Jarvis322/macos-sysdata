@@ -5,6 +5,14 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.15.1 — 2026-12-09
+
+- **Category headers work from the keyboard again.** v1.15.0 turned the
+  fold arrow, the category checkbox and the idle-projects link into
+  plain tap targets, which Tab skipped and VoiceOver did not report as
+  unavailable when a category had nothing to select. They are buttons
+  again.
+
 ## v1.15.0 — 2026-12-09
 
 - **Scans are about three times faster.** Folders are read with
