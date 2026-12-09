@@ -36,15 +36,16 @@ struct MenuView: View {
     /// so cancelling the archive gives the person their own batch back.
     @State private var selectionBeforeArchive: Set<String>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The list's viewport, for deciding once whether the safety chips have
-    /// room for their words. Zero until the first layout.
-    @State private var listWidth: CGFloat = 0
+    /// Whether the list's viewport is narrow enough to drop the safety chip's
+    /// word. Stored as a boolean rather than raw width so resizing the window
+    /// only rebuilds `MenuView` when crossing the 620pt threshold.
+    @State private var isNarrowList = false
 
     /// The 460pt panel needs the compact chip even on a wide screen; a window
     /// needs it only when it is narrow enough to cut a long name. One decision
     /// for the list, rather than a second layout pass in every row.
     private var usesCompactBadges: Bool {
-        presentation == .menuBar || (listWidth > 0 && listWidth < 620)
+        presentation == .menuBar || isNarrowList
     }
 
     /// What the pending delete will actually do, whether it is one row or a
@@ -679,8 +680,14 @@ struct MenuView: View {
         .background {
             GeometryReader { proxy in
                 Color.clear
-                    .onAppear { listWidth = proxy.size.width }
-                    .onChange(of: proxy.size.width) { _, width in listWidth = width }
+                    .onAppear {
+                        let narrow = proxy.size.width > 0 && proxy.size.width < 620
+                        if isNarrowList != narrow { isNarrowList = narrow }
+                    }
+                    .onChange(of: proxy.size.width) { _, width in
+                        let narrow = width > 0 && width < 620
+                        if isNarrowList != narrow { isNarrowList = narrow }
+                    }
             }
         }
         .modifier(ClearHoverOnScroll())
