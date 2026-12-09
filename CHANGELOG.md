@@ -5,6 +5,18 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.15.0 — 2026-12-09
+
+- **Scans are about three times faster.** Folders are read with
+  `getattrlistbulk` in large batches and measured in parallel, and the
+  probes share what they measure, so a folder is walked once per scan.
+  On a developer Mac a full scan went from about 16–28 seconds to 7.
+  Thanks to @lzuliuyun (#35).
+- **Long lists stay smooth.** Ticking a row or folding a category
+  updates only that row or card, rows draw without Metal surfaces, and
+  a scroll livelock seen on macOS 26 is gone. Thanks to @lzuliuyun
+  (#34).
+
 ## v1.14.2 — 2026-12-09
 
 - **The scan arrow is back inside its ring.** v1.14.1 moved the
