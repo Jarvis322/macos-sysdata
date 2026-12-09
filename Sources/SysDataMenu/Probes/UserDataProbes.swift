@@ -33,44 +33,44 @@ struct BackupProbe: StorageProbe {
 
 struct SharedProbe: StorageProbe {
     func probe() async -> [StorageItem] {
-        var items: [StorageItem] = []
         let shared = URL(fileURLWithPath: "/Users/Shared")
         let minimum = 20 * ProbeSupport.megabyte
 
+        var candidates: [URL] = []
         for entry in shared.children() where entry.isDirectory {
-            // Apps such as BlueStacks keep their virtual disks under
-            // Shared/Library/Application Support; list those individually.
             let appSupport = entry.appending(path: "Application Support")
-            let candidates = entry.lastPathComponent == "Library" && appSupport.exists
-                ? appSupport.children().filter(\.isDirectory)
-                : [entry]
-
-            for candidate in candidates {
-                if let item = await ProbeSupport.directoryItem(
-                    id: "shared-\(candidate.path)", category: .shared,
-                    name: candidate.lastPathComponent,
-                    detail: "In /Users/Shared, counted as \"Other Users & Shared\". Owned by the app that created it.",
-                    url: candidate, safety: .review, action: .removePaths([candidate]), minimumBytes: minimum
-                ) {
-                    items.append(item)
-                }
+            if entry.lastPathComponent == "Library" && appSupport.exists {
+                candidates += appSupport.children().filter(\.isDirectory)
+            } else {
+                candidates.append(entry)
             }
         }
 
         let currentUser = URL.home.lastPathComponent
-        for account in URL(fileURLWithPath: "/Users").children()
-        where account.isDirectory && account.lastPathComponent != currentUser && account.lastPathComponent != "Shared" {
+        let otherAccounts = URL(fileURLWithPath: "/Users").children()
+            .filter { $0.isDirectory && $0.lastPathComponent != currentUser && $0.lastPathComponent != "Shared" }
+
+        async let sharedItems = ProbeSupport.items(for: candidates) { candidate in
+            await ProbeSupport.directoryItem(
+                id: "shared-\(candidate.path)", category: .shared,
+                name: candidate.lastPathComponent,
+                detail: "In /Users/Shared, counted as \"Other Users & Shared\". Owned by the app that created it.",
+                url: candidate, safety: .review, action: .removePaths([candidate]), minimumBytes: minimum
+            )
+        }
+        async let accountItems = ProbeSupport.items(for: otherAccounts) { account in
             let size = await DiskSize.allocated(at: account)
-            items.append(StorageItem(
+            return StorageItem(
                 id: "shared-user-\(account.lastPathComponent)", category: .shared,
                 name: "Account: \(account.lastPathComponent)",
                 detail: size > 0 ? "Another user's home folder." : "Another user's home folder (not readable from this account).",
                 sizeBytes: size > 0 ? size : nil, safety: .manual,
                 action: .manual("System Settings > Users & Groups > select the account > remove."),
                 revealURL: account
-            ))
+            )
         }
 
+        let items = await sharedItems + accountItems
         return items.sorted { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
     }
 }
@@ -79,75 +79,70 @@ struct SharedProbe: StorageProbe {
 
 struct AndroidProbe: StorageProbe {
     func probe() async -> [StorageItem] {
-        var items: [StorageItem] = []
-
         let avdRoot = URL.home(".android/avd")
-        for avd in avdRoot.children() where avd.pathExtension == "avd" {
-            let ini = avdRoot.appending(path: avd.deletingPathExtension().lastPathComponent + ".ini")
-            if let item = await ProbeSupport.directoryItem(
-                id: "android-avd-\(avd.lastPathComponent)", category: .android,
-                name: "Emulator: \(avd.deletingPathExtension().lastPathComponent)",
-                detail: "Android Virtual Device disk. Everything installed on this emulator is lost.",
-                url: avd, safety: .review, action: .removePaths([avd, ini])
-            ) {
-                items.append(item)
-            }
-        }
+        let avds = avdRoot.children().filter { $0.pathExtension == "avd" }
 
         let sdkRoot = ProcessInfo.processInfo.environment["ANDROID_HOME"].map { URL(fileURLWithPath: $0) }
             ?? URL.home("Library/Android/sdk")
-        let images = sdkRoot.appending(path: "system-images")
-        for api in images.children() where api.isDirectory {
-            if let item = await ProbeSupport.directoryItem(
-                id: "android-image-\(api.lastPathComponent)", category: .android,
-                name: "System image \(api.lastPathComponent)",
-                detail: "Emulator OS image. Emulators using it stop booting; SDK Manager can reinstall it.",
-                url: api, safety: .review, action: .removePaths([api])
-            ) {
-                items.append(item)
-            }
-        }
+        let images = sdkRoot.appending(path: "system-images").children().filter(\.isDirectory)
 
-        // Remaining SDK components. Each is reinstallable from SDK Manager.
         let components: [(String, String)] = [
             ("platforms", "Platform"), ("build-tools", "Build tools"), ("ndk", "NDK"),
             ("cmake", "CMake"), ("sources", "Sources"),
         ]
+        var versionedComponents: [(folder: String, label: String, version: URL)] = []
         for (folder, label) in components {
             for version in sdkRoot.appending(path: folder).children() where version.isDirectory {
-                if let item = await ProbeSupport.directoryItem(
-                    id: "android-\(folder)-\(version.lastPathComponent)", category: .android,
-                    name: "\(label) \(version.lastPathComponent)",
-                    detail: "Android SDK component. SDK Manager can reinstall it.",
-                    url: version, safety: .review, action: .removePaths([version]),
-                    minimumBytes: 20 * ProbeSupport.megabyte
-                ) {
-                    items.append(item)
-                }
+                versionedComponents.append((folder, label, version))
             }
         }
-        for folder in ["emulator", "cmdline-tools", "platform-tools", "extras", "skins", "licenses"] {
+        let sdkFolders = ["emulator", "cmdline-tools", "platform-tools", "extras", "skins", "licenses"]
+        let studioCaches = URL.home("Library/Caches/Google").children()
+            .filter { $0.lastPathComponent.hasPrefix("AndroidStudio") }
+
+        async let avdItems = ProbeSupport.items(for: avds) { avd in
+            let ini = avdRoot.appending(path: avd.deletingPathExtension().lastPathComponent + ".ini")
+            return await ProbeSupport.directoryItem(
+                id: "android-avd-\(avd.lastPathComponent)", category: .android,
+                name: "Emulator: \(avd.deletingPathExtension().lastPathComponent)",
+                detail: "Android Virtual Device disk. Everything installed on this emulator is lost.",
+                url: avd, safety: .review, action: .removePaths([avd, ini])
+            )
+        }
+        async let imageItems = ProbeSupport.items(for: images) { api in
+            await ProbeSupport.directoryItem(
+                id: "android-image-\(api.lastPathComponent)", category: .android,
+                name: "System image \(api.lastPathComponent)",
+                detail: "Emulator OS image. Emulators using it stop booting; SDK Manager can reinstall it.",
+                url: api, safety: .review, action: .removePaths([api])
+            )
+        }
+        async let componentItems = ProbeSupport.items(for: versionedComponents) { entry in
+            await ProbeSupport.directoryItem(
+                id: "android-\(entry.folder)-\(entry.version.lastPathComponent)", category: .android,
+                name: "\(entry.label) \(entry.version.lastPathComponent)",
+                detail: "Android SDK component. SDK Manager can reinstall it.",
+                url: entry.version, safety: .review, action: .removePaths([entry.version]),
+                minimumBytes: 20 * ProbeSupport.megabyte
+            )
+        }
+        async let folderItems = ProbeSupport.items(for: sdkFolders) { folder in
             let url = sdkRoot.appending(path: folder)
-            if let item = await ProbeSupport.directoryItem(
+            return await ProbeSupport.directoryItem(
                 id: "android-\(folder)", category: .android, name: "SDK \(folder)",
                 detail: "Android SDK component. SDK Manager can reinstall it.",
                 url: url, safety: .review, action: .removePaths([url]), minimumBytes: 20 * ProbeSupport.megabyte
-            ) {
-                items.append(item)
-            }
+            )
         }
-
-        let googleCaches = URL.home("Library/Caches/Google")
-        for cache in googleCaches.children() where cache.lastPathComponent.hasPrefix("AndroidStudio") {
-            if let item = await ProbeSupport.directoryItem(
+        async let cacheItems = ProbeSupport.items(for: studioCaches) { cache in
+            await ProbeSupport.directoryItem(
                 id: "android-studio-cache-\(cache.lastPathComponent)", category: .android,
                 name: "\(cache.lastPathComponent) caches", detail: "IDE indexes. Rebuilt on next launch.",
                 url: cache, safety: .safe, action: .emptyDirectories([cache]), minimumBytes: 10 * ProbeSupport.megabyte
-            ) {
-                items.append(item)
-            }
+            )
         }
 
+        let items = await avdItems + imageItems + componentItems + folderItems + cacheItems
         return items.sorted { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
     }
 }
@@ -178,62 +173,60 @@ struct AppDataProbe: StorageProbe {
     ]
 
     func probe() async -> [StorageItem] {
-        var items: [StorageItem] = []
-
         let claudeVM = URL.home("Library/Application Support/Claude/vm_bundles")
-        if let item = await ProbeSupport.directoryItem(
+        let chromeModel = URL.home("Library/Application Support/Google/Chrome/OptGuideOnDeviceModel")
+        let hasFDA = ProbeSupport.hasFullDiskAccess
+        let googleCaches = URL.home("Library/Caches/Google")
+        let androidStudio = Set(googleCaches.children().map(\.lastPathComponent).filter { $0.hasPrefix("AndroidStudio") })
+
+        async let claudeItem = ProbeSupport.directoryItem(
             id: "app-claude-vm", category: .ai, name: "Claude local VM bundles",
             detail: "Virtual machine images used by Claude's local sandbox. Downloaded again when the feature is used.",
             url: claudeVM, safety: .review, action: .removePaths([claudeVM]), minimumBytes: Self.threshold
-        ) {
-            items.append(item)
-        }
-
-        let chromeModel = URL.home("Library/Application Support/Google/Chrome/OptGuideOnDeviceModel")
-        if let item = await ProbeSupport.directoryItem(
+        )
+        async let chromeItem = ProbeSupport.directoryItem(
             id: "app-chrome-model", category: .ai, name: "Chrome on-device AI model",
             detail: "Gemini Nano. Set chrome://flags/#optimization-guide-on-device-model to Disabled first, or Chrome downloads it again.",
             url: chromeModel, safety: .review, action: .removePaths([chromeModel]), minimumBytes: Self.threshold
-        ) {
-            items.append(item)
-        }
-
-        items += await scan(
+        )
+        async let supportItems = scan(
             URL.home("Library/Application Support"), prefix: "app-support", label: "App data",
             detail: "Deleting resets that app.", safety: .review,
             threshold: Self.threshold, skipping: Self.coveredAppSupport
         )
-        // Reading another app's container is one TCC prompt per app. Until
-        // Full Disk Access is granted these are left alone, so the launch is
-        // one banner rather than a queue of dialogs naming Music, Photos and
-        // everything else that happens to keep a container.
-        if ProbeSupport.hasFullDiskAccess {
-        items += await scan(
-            URL.home("Library/Containers"), prefix: "app-container", label: "Sandboxed app data",
-            detail: "Deleting resets that app.", safety: .review, threshold: Self.threshold,
-            skipping: Self.coveredContainers, protectsAppleData: true
-        )
-        items += await scan(
-            URL.home("Library/Group Containers"), prefix: "app-group", label: "App group data",
-            detail: "Shared between an app and its extensions. Deleting resets them.", safety: .review,
-            threshold: Self.threshold, skipping: Set(ChatAppProbe.containers.map(\.folder)), protectsAppleData: true
-        )
-        }
-        items += await scan(
+        async let containerItems: [StorageItem] = hasFDA
+            ? scan(
+                URL.home("Library/Containers"), prefix: "app-container", label: "Sandboxed app data",
+                detail: "Deleting resets that app.", safety: .review, threshold: Self.threshold,
+                skipping: Self.coveredContainers, protectsAppleData: true
+            )
+            : []
+        async let groupContainerItems: [StorageItem] = hasFDA
+            ? scan(
+                URL.home("Library/Group Containers"), prefix: "app-group", label: "App group data",
+                detail: "Shared between an app and its extensions. Deleting resets them.", safety: .review,
+                threshold: Self.threshold, skipping: Set(ChatAppProbe.containers.map(\.folder)), protectsAppleData: true
+            )
+            : []
+        async let cacheItems = scan(
             URL.home("Library/Caches"), prefix: "app-cache", label: "Cache",
             detail: "Regenerated by the app.", safety: .safe,
             threshold: Self.cacheThreshold, skipping: Self.coveredCaches
         )
-
-        // Google nests Chrome and Android Studio caches one level down; the
-        // Android probe owns the Android Studio ones.
-        let googleCaches = URL.home("Library/Caches/Google")
-        let androidStudio = Set(googleCaches.children().map(\.lastPathComponent).filter { $0.hasPrefix("AndroidStudio") })
-        items += await scan(
+        async let googleCacheItems = scan(
             googleCaches, prefix: "app-cache-google", label: "Cache",
             detail: "Regenerated by the app.", safety: .safe,
             threshold: Self.cacheThreshold, skipping: androidStudio
         )
+
+        var items: [StorageItem] = []
+        if let item = await claudeItem { items.append(item) }
+        if let item = await chromeItem { items.append(item) }
+        items += await supportItems
+        items += await containerItems
+        items += await groupContainerItems
+        items += await cacheItems
+        items += await googleCacheItems
 
         return items.sorted { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
     }
@@ -379,6 +372,8 @@ struct ProjectProbe: StorageProbe {
         return start
     }
 
+    private static let activitySkipNames: Set<String> = targets.union([".git"])
+
     /// When someone last changed anything in a project: the newest file in
     /// it, leaving out the build folders this probe offers and the git object
     /// store, plus git's index, which moves on every commit and checkout.
@@ -388,26 +383,27 @@ struct ProjectProbe: StorageProbe {
     /// finds it. It stops after a bounded number of entries so a huge
     /// repository costs no more than a small one.
     static func lastActivity(in project: URL, limit: Int = 20_000) -> Date? {
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isDirectoryKey]
-        guard let enumerator = FileManager.default.enumerator(
-            at: project, includingPropertiesForKeys: Array(keys), options: [.skipsPackageDescendants],
-            errorHandler: { _, _ in true }
-        ) else { return nil }
+        let useCache = limit == 20_000 && ScanCache.shared.isActive && DiskSize.isOnBootVolume(project)
+        let real = useCache ? DiskSize.realPath(project.path) : ""
+        if useCache, let cached = ScanCache.shared.lookupActivityDate(forRealPath: real) {
+            return cached
+        }
 
-        var newest = (try? project.appending(path: ".git/index").resourceValues(forKeys: keys))?.contentModificationDate
-        var seen = 0
-        for case let url as URL in enumerator {
-            seen += 1
-            if seen > limit { break }
-            let name = url.lastPathComponent
-            if targets.contains(name) || name == ".git" {
-                enumerator.skipDescendants()
-                continue
-            }
-            guard let values = try? url.resourceValues(forKeys: keys),
-                  values.isDirectory != true,
-                  let modified = values.contentModificationDate else { continue }
-            if modified > (newest ?? .distantPast) { newest = modified }
+        var newest: Date?
+        var indexStat = stat()
+        let indexPath = project.appending(path: ".git/index").path
+        if stat(indexPath, &indexStat) == 0 {
+            let ts = indexStat.st_mtimespec
+            newest = Date(timeIntervalSince1970: Double(ts.tv_sec) + Double(ts.tv_nsec) / 1e9)
+        }
+        if let walked = FastWalker.latestModificationDate(
+            in: project, skippingNames: activitySkipNames, limit: limit
+        ) {
+            if walked > (newest ?? .distantPast) { newest = walked }
+        }
+
+        if useCache {
+            ScanCache.shared.storeActivityDate(newest, forRealPath: real)
         }
         return newest
     }

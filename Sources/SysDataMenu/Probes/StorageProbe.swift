@@ -77,10 +77,16 @@ enum ProbeSupport {
     }
 
     /// Runs a JSON-producing command and decodes its top-level object.
-    static func json(_ executable: String, _ arguments: [String]) async -> [String: Any]? {
-        guard let result = try? await Shell.run(executable, arguments, mergeStderr: false, timeout: Shell.probeTimeout),
-              result.succeeded,
-              let data = result.output.data(using: .utf8),
+    /// Identical commands within the same scan are coalesced, and when
+    /// `watchedPaths` is provided, results persist across scans while none of
+    /// those directories change in FSEvents.
+    static func json(_ executable: String, _ arguments: [String], watchedPaths: [String] = []) async -> [String: Any]? {
+        let key = ([executable] + arguments).joined(separator: "\u{0}")
+        guard let data = await ScanCache.shared.coalescedCommand(key: key, watchedPaths: watchedPaths, run: {
+            guard let result = try? await Shell.run(executable, arguments, mergeStderr: false, timeout: Shell.probeTimeout),
+                  result.succeeded else { return nil }
+            return result.output.data(using: .utf8)
+        }),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return nil }
         return object
@@ -91,10 +97,19 @@ enum ProbeSupport {
     /// `xcode-select -p`, or nil when it failed. Its error text used to be
     /// taken for a path, which made every Xcode read as inactive.
     static func activeDeveloperDirectory() async -> String? {
-        guard let result = try? await Shell.run(
-            "/usr/bin/xcode-select", ["-p"], mergeStderr: false, timeout: Shell.probeTimeout
-        ), result.succeeded else { return nil }
-        let path = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let data = await ScanCache.shared.coalescedCommand(
+            key: "xcode-select\u{0}-p",
+            watchedPaths: ["/var/db", "/Library/Preferences"],
+            run: {
+                guard let result = try? await Shell.run(
+                    "/usr/bin/xcode-select", ["-p"], mergeStderr: false, timeout: Shell.probeTimeout
+                ), result.succeeded else { return nil }
+                return result.output.data(using: .utf8)
+            }
+        ),
+              let output = String(data: data, encoding: .utf8)
+        else { return nil }
+        let path = output.trimmingCharacters(in: .whitespacesAndNewlines)
         return path.isEmpty ? nil : path
     }
 

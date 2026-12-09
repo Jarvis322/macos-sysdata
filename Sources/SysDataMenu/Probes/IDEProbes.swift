@@ -42,42 +42,46 @@ struct JetBrainsProbe: StorageProbe {
         }
         let newest = Dictionary(grouping: versions, by: \.product).compactMapValues { $0.max() }
 
-        var items: [StorageItem] = []
-        for version in versions.sorted(by: { ($0.product, $0) < ($1.product, $1) }) {
+        let cachesRoot = self.cachesRoot
+        let settingsRoot = self.settingsRoot
+        let orderedVersions = versions.sorted { ($0.product, $0) < ($1.product, $1) }
+        let items = await ProbeSupport.items(for: orderedVersions) { version in
             let caches = cachesRoot.appending(path: version.folderName)
             let settings = settingsRoot.appending(path: version.folderName)
 
             if newest[version.product] == version {
-                if let item = await ProbeSupport.directoryItem(
+                return await ProbeSupport.directoryItem(
                     id: "jetbrains-caches-\(version.folderName)", category: .tools,
                     name: "\(version.label) caches",
                     detail: "Indexes and local history of the current version. Rebuilt on the next launch, which takes a while on a large project.",
                     url: caches, safety: .safe, action: .emptyDirectories([caches]),
                     minimumBytes: 20 * ProbeSupport.megabyte
-                ) {
-                    items.append(item)
-                }
-                continue
+                )
             }
 
             // An old version: its caches and its settings go together, since
             // nothing reads either once the newer version has imported them.
             let paths = [caches, settings].filter(\.exists)
+            let measuredList = await withTaskGroup(of: DiskSize.Measurement.self) { group in
+                for path in paths { group.addTask { await DiskSize.measure(at: path) } }
+                var list: [DiskSize.Measurement] = []
+                for await m in group { list.append(m) }
+                return list
+            }
             var bytes: Int64 = 0
             var lastModified: Date?
-            for path in paths {
-                let measured = await DiskSize.measure(at: path)
+            for measured in measuredList {
                 bytes += measured.bytes
                 if let date = measured.lastModified, date > (lastModified ?? .distantPast) { lastModified = date }
             }
-            guard bytes >= 20 * ProbeSupport.megabyte else { continue }
-            items.append(StorageItem(
+            guard bytes >= 20 * ProbeSupport.megabyte else { return nil }
+            return StorageItem(
                 id: "jetbrains-old-\(version.folderName)", category: .tools,
                 name: "\(version.label) (older version)",
                 detail: "Caches, settings and plugins of a version a newer \(version.product) has replaced. Keep it if you still launch this version.",
                 sizeBytes: bytes, safety: .review, action: .removePaths(paths),
                 revealURL: paths.first, lastModified: lastModified
-            ))
+            )
         }
         return items.sorted { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
     }

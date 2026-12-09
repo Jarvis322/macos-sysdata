@@ -6,7 +6,7 @@ import Foundation
 /// dot-folders. Known ones get a name and a safety level; anything else over
 /// the threshold is listed generically so nothing large stays invisible.
 struct DeveloperToolProbe: StorageProbe {
-    private struct Known {
+    private struct Known: Sendable {
         let path: String
         let name: String
         let detail: String
@@ -97,46 +97,45 @@ struct DeveloperToolProbe: StorageProbe {
     private static let threshold = 100 * ProbeSupport.megabyte
 
     func probe() async -> [StorageItem] {
-        var items: [StorageItem] = []
         var claimedTopLevel: Set<String> = Self.coveredTopLevel
         var claimedCache: Set<String> = ["uv", "huggingface", "torch"]
 
+        var knownToMeasure: [Known] = []
         for entry in Self.known {
+            Self.claim(entry, into: &claimedTopLevel, &claimedCache)
+            if entry.reports { knownToMeasure.append(entry) }
+        }
+
+        let hiddenFolders = URL.home.children(includeHidden: true)
+            .filter { $0.isDirectory && $0.lastPathComponent.hasPrefix(".") && !claimedTopLevel.contains($0.lastPathComponent) }
+        let cacheFolders = URL.home(".cache").children(includeHidden: true)
+            .filter { $0.isDirectory && !claimedCache.contains($0.lastPathComponent) }
+
+        async let knownItems = ProbeSupport.items(for: knownToMeasure) { entry in
             let url = URL.home(entry.path)
-            if !entry.reports {
-                Self.claim(entry, into: &claimedTopLevel, &claimedCache)
-                continue
-            }
             let action: ReclaimAction
             if let tool = entry.tool, let executable = Shell.which(tool.name) {
                 action = .command(executable: executable, arguments: tool.arguments)
             } else {
                 action = .removePaths([url])
             }
-            if let item = await ProbeSupport.directoryItem(
+            return await ProbeSupport.directoryItem(
                 id: "tool-\(entry.path)", category: entry.category, name: entry.name, detail: entry.detail,
                 url: url, safety: entry.safety, action: action, minimumBytes: 10 * ProbeSupport.megabyte
-            ) {
-                items.append(item)
-            }
-            Self.claim(entry, into: &claimedTopLevel, &claimedCache)
+            )
         }
 
-        for folder in URL.home.children(includeHidden: true)
-        where folder.isDirectory && folder.lastPathComponent.hasPrefix(".") && !claimedTopLevel.contains(folder.lastPathComponent) {
-            if let item = await ProbeSupport.directoryItem(
+        async let hiddenItems = ProbeSupport.items(for: hiddenFolders) { folder in
+            await ProbeSupport.directoryItem(
                 id: "tool-hidden-\(folder.lastPathComponent)", category: .tools,
                 name: "Hidden folder \(folder.lastPathComponent)",
                 detail: "Not recognised by this app. Usually a tool's data or cache; check what created it.",
                 url: folder, safety: .review, action: .removePaths([folder]), minimumBytes: Self.threshold
-            ) {
-                items.append(item)
-            }
+            )
         }
 
-        for folder in URL.home(".cache").children(includeHidden: true)
-        where folder.isDirectory && !claimedCache.contains(folder.lastPathComponent) {
-            if let item = await ProbeSupport.directoryItem(
+        async let cacheItems = ProbeSupport.items(for: cacheFolders) { folder in
+            await ProbeSupport.directoryItem(
                 id: "tool-cache-\(folder.lastPathComponent)", category: .tools,
                 name: "Cache: \(folder.lastPathComponent)",
                 detail: "~/.cache entry. Usually a cache, but some tools keep downloaded models or their own data here.",
@@ -144,11 +143,10 @@ struct DeveloperToolProbe: StorageProbe {
                 // (Whisper) and even chats (older LM Studio), and Safe rows are
                 // what the unattended clean deletes without asking.
                 url: folder, safety: .review, action: .removePaths([folder]), minimumBytes: Self.threshold
-            ) {
-                items.append(item)
-            }
+            )
         }
 
+        let items = await knownItems + hiddenItems + cacheItems
         return items.sorted { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
     }
 }
@@ -235,11 +233,9 @@ struct LargeFolderProbe: StorageProbe {
                         // bytes out cannot hide an item — a child that survives
                         // the filters is smaller than the reduced parent total
                         // by definition.
-                        let walked = await DiskSize.watched { progress in
-                            DiskSize.directorySizes(
-                                under: child, maxDepth: Self.maxDepth - 1, skipping: skipping, progress: progress
-                            )
-                        }
+                        let walked = await DiskSize.directorySizesWatched(
+                            under: child, maxDepth: Self.maxDepth - 1, skipping: skipping
+                        )
                         guard let sizes = walked else {
                             return [ProbeSupport.unansweredItem(
                                 id: "other-\(child.path)", category: .other, name: child.abbreviatedPath, url: child

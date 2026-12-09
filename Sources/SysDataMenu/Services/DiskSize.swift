@@ -26,6 +26,7 @@ enum DiskSize {
         private let entries = OSAllocatedUnfairLock(initialState: 0)
 
         func advance() { entries.withLock { $0 += 1 } }
+        func advance(by count: Int) { entries.withLock { $0 += count } }
         var count: Int { entries.withLock { $0 } }
     }
 
@@ -146,7 +147,19 @@ enum DiskSize {
     }
 
     static func measure(at url: URL, olderThan cutoff: Date? = nil) async -> Measurement {
-        await watched { progress in measureSync(at: url, olderThan: cutoff, progress: progress) }
+        if cutoff == nil, ScanCache.shared.isActive {
+            let real = realPath(url.path)
+            if let cached = ScanCache.shared.lookupMeasurement(forRealPath: real) {
+                return cached
+            }
+            let measured = await watched { progress in measureSync(at: url, olderThan: nil, progress: progress) }
+                ?? Measurement(bytes: 0, lastModified: nil, stalled: true)
+            if !measured.stalled, isOnBootVolume(url) {
+                ScanCache.shared.storeMeasurement(measured, forRealPath: real)
+            }
+            return measured
+        }
+        return await watched { progress in measureSync(at: url, olderThan: cutoff, progress: progress) }
             ?? Measurement(bytes: 0, lastModified: nil, stalled: true)
     }
 
@@ -155,40 +168,7 @@ enum DiskSize {
     }
 
     static func measureSync(at url: URL, olderThan cutoff: Date? = nil, progress: WalkProgress? = nil) -> Measurement {
-        let fileManager = FileManager.default
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
-            return Measurement(bytes: 0, lastModified: nil)
-        }
-
-        let keys: Set<URLResourceKey> = [
-            .totalFileAllocatedSizeKey, .isRegularFileKey, .contentModificationDateKey, .linkCountKey,
-        ]
-
-        if !isDirectory.boolValue {
-            var hardLinks = HardLinks()
-            return measure(of: url, keys: keys, cutoff: cutoff, hardLinks: &hardLinks)
-        }
-
-        guard let enumerator = fileManager.enumerator(
-            at: url,
-            includingPropertiesForKeys: Array(keys),
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else { return Measurement(bytes: 0, lastModified: nil) }
-
-        var total = Measurement(bytes: 0, lastModified: nil)
-        var hardLinks = HardLinks()
-        for case let child as URL in enumerator {
-            progress?.advance()
-            let child = measure(of: child, keys: keys, cutoff: cutoff, hardLinks: &hardLinks)
-            total.bytes += child.bytes
-            if let modified = child.lastModified,
-               modified > (total.lastModified ?? .distantPast) {
-                total.lastModified = modified
-            }
-        }
-        return total
+        FastWalker.measure(at: url, olderThan: cutoff, progress: progress)
     }
 
     /// Allocated size of every directory under `root` up to `maxDepth` levels,
@@ -202,60 +182,45 @@ enum DiskSize {
     static func directorySizes(
         under root: URL, maxDepth: Int, skipping: Set<String> = [], progress: WalkProgress? = nil
     ) -> [String: Int64] {
-        // The enumerator hands back the paths realpath(3) would produce, and
-        // those are what the arithmetic below and the skip test are compared
-        // against. `resolvingSymlinksInPath` is not the same thing: it strips a
-        // leading /private, so a root under /var or /tmp would come back eight
-        // characters shorter than every path the enumerator yields and the
-        // relative path would be cut inside a directory name.
-        let rootPath = realPath(root.path)
-        let skipped = Set(skipping.map(realPath))
-        let keys: Set<URLResourceKey> = [
-            .totalFileAllocatedSizeKey, .isRegularFileKey, .volumeIdentifierKey, .linkCountKey,
-        ]
-        let rootURL = URL(fileURLWithPath: rootPath)
-        // The walk stays on the volume it started on. A directory on another
-        // volume — an external drive, a network share, a Time Machine backup —
-        // is not System Data, and a backup volume alone holds enough
-        // hard-linked files to turn one walk into a multi-day crawl. Nil means
-        // the volume could not be read; measure rather than silently skip.
-        let rootVolume = (try? rootURL.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier
-        guard let enumerator = FileManager.default.enumerator(
-            at: rootURL,
-            includingPropertiesForKeys: Array(keys),
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else { return [:] }
-
-        var sizes: [String: Int64] = [:]
-        var hardLinks = HardLinks()
-        for case let file as URL in enumerator {
-            progress?.advance()
-            guard let values = try? file.resourceValues(forKeys: keys) else { continue }
-            guard values.isRegularFile == true else {
-                if let rootVolume, let volume = values.volumeIdentifier, !volume.isEqual(rootVolume) {
-                    enumerator.skipDescendants()
-                    continue
-                }
-                if !skipped.isEmpty, skipped.contains(file.path) {
-                    enumerator.skipDescendants()
-                }
-                continue
+        if ScanCache.shared.isActive {
+            let rootReal = realPath(root.path)
+            if let cached = ScanCache.shared.lookupDirectorySizes(
+                forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping
+            ) {
+                return cached
             }
-            guard let size = values.totalFileAllocatedSize, size > 0,
-                  hardLinks.isFirstSighting(of: file, linkCount: values.linkCount)
-            else { continue }
-
-            let relative = file.path.dropFirst(rootPath.count + 1)
-            let components = relative.split(separator: "/", omittingEmptySubsequences: true).dropLast()
-            var directory = rootPath
-            sizes[directory, default: 0] += Int64(size)
-            for component in components.prefix(maxDepth) {
-                directory += "/" + component
-                sizes[directory, default: 0] += Int64(size)
+            let sizes = FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress)
+            if isOnBootVolume(root) {
+                ScanCache.shared.storeDirectorySizes(sizes, forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping)
             }
+            return sizes
         }
-        return sizes
+        return FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress)
+    }
+
+    /// Async wrapper for `directorySizes` that checks `ScanCache` before
+    /// acquiring a `watched` slot and spawning a stall-watchdog task.
+    static func directorySizesWatched(
+        under root: URL, maxDepth: Int, skipping: Set<String> = []
+    ) async -> [String: Int64]? {
+        if ScanCache.shared.isActive {
+            let rootReal = realPath(root.path)
+            if let cached = ScanCache.shared.lookupDirectorySizes(
+                forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping
+            ) {
+                return cached
+            }
+            guard let sizes = await watched({ progress in
+                FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress)
+            }) else { return nil }
+            if isOnBootVolume(root) {
+                ScanCache.shared.storeDirectorySizes(sizes, forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping)
+            }
+            return sizes
+        }
+        return await watched { progress in
+            FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress)
+        }
     }
 
     /// The newest modification date at the top of a directory, from a shallow
@@ -278,10 +243,35 @@ enum DiskSize {
     /// the disk can be tens of terabytes, and none of it is System Data.
     /// Returns true when a volume cannot be read, so an unreadable case is
     /// measured rather than silently dropped.
+    private static let bootRootDev: dev_t? = {
+        var st = stat()
+        return stat("/", &st) == 0 ? st.st_dev : nil
+    }()
+
+    private static let bootDataDev: dev_t? = {
+        var st = stat()
+        return stat(URL.home.path, &st) == 0 ? st.st_dev : nil
+    }()
+
+    private static let bootVolumeToken: VolumeBox? = {
+        guard let id = (try? URL(fileURLWithPath: "/").resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject else {
+            return nil
+        }
+        return VolumeBox(value: id)
+    }()
+
+    private struct VolumeBox: @unchecked Sendable {
+        let value: NSObject
+    }
+
     static func isOnBootVolume(_ url: URL) -> Bool {
-        let keys: Set<URLResourceKey> = [.volumeIdentifierKey]
-        guard let boot = (try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys))?.volumeIdentifier,
-              let volume = (try? url.resourceValues(forKeys: keys))?.volumeIdentifier
+        var st = stat()
+        if stat(url.path, &st) == 0 {
+            if let d = bootDataDev, st.st_dev == d { return true }
+            if let r = bootRootDev, st.st_dev == r { return true }
+        }
+        guard let boot = bootVolumeToken?.value,
+              let volume = (try? url.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
         else { return true }
         return volume.isEqual(boot)
     }
@@ -318,14 +308,20 @@ enum DiskSize {
 
     /// The `limit` biggest direct children of a directory, measured on disk.
     static func largestChildren(of url: URL, limit: Int = 5) async -> [(url: URL, bytes: Int64)] {
-        await Task.detached(priority: .utility) {
-            url.children(includeHidden: true)
-                .map { ($0, allocatedSync(at: $0)) }
-                .filter { $0.1 > 0 }
-                .sorted { $0.1 > $1.1 }
-                .prefix(limit)
-                .map { (url: $0.0, bytes: $0.1) }
-        }.value
+        let children = url.children(includeHidden: true)
+        return await withTaskGroup(of: (url: URL, bytes: Int64).self) { group in
+            for child in children {
+                group.addTask {
+                    let bytes = await allocated(at: child)
+                    return (url: child, bytes: bytes)
+                }
+            }
+            var measured: [(url: URL, bytes: Int64)] = []
+            for await entry in group where entry.bytes > 0 {
+                measured.append(entry)
+            }
+            return Array(measured.sorted { $0.bytes > $1.bytes }.prefix(limit))
+        }
     }
 
     /// One file's contribution. A file excluded by `cutoff` contributes

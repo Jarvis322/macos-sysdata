@@ -55,7 +55,7 @@ struct VirtualMachineProbe: StorageProbe {
 /// Apps that keep multi-gigabyte caches outside ~/Library/Caches, where the
 /// generic scan would only see the parent folder.
 struct AppCacheProbe: StorageProbe {
-    struct Entry {
+    struct Entry: Sendable {
         let id: String
         let name: String
         let path: String
@@ -101,38 +101,36 @@ struct AppCacheProbe: StorageProbe {
     ]
 
     func probe() async -> [StorageItem] {
-        var items: [StorageItem] = []
-        for entry in Self.entries {
+        async let entryItems = ProbeSupport.items(for: Self.entries) { entry in
             let url = URL.home(entry.path)
-            if let item = await ProbeSupport.directoryItem(
+            return await ProbeSupport.directoryItem(
                 id: "cache-\(entry.id)", category: .apps, name: entry.name, detail: entry.detail,
                 url: url, safety: entry.safety, action: .emptyDirectories([url]),
                 minimumBytes: 20 * ProbeSupport.megabyte
-            ) {
-                items.append(item)
-            }
+            )
         }
 
         // Final Cut Pro render files live inside each library bundle, under
         // two folders macOS keeps behind TCC.
-        for root in ProbeSupport.hasFullDiskAccess ? [URL.home("Movies"), URL.home("Documents")] : [] {
-            for library in root.children() where library.pathExtension == "fcpbundle" {
-                let renders = library.children().filter(\.isDirectory)
-                    .map { $0.appending(path: "Render Files") }
-                    .filter(\.exists)
-                guard !renders.isEmpty else { continue }
-                var total: Int64 = 0
-                for folder in renders { total += await DiskSize.allocated(at: folder) }
-                guard total >= 20 * ProbeSupport.megabyte else { continue }
-                items.append(StorageItem(
-                    id: "fcp-renders-\(library.path)", category: .apps,
-                    name: "Final Cut render files: \(library.deletingPathExtension().lastPathComponent)",
-                    detail: "Regenerated when the project is opened. Prefer File > Delete Generated Library Files in Final Cut.",
-                    sizeBytes: total, safety: .safe, action: .emptyDirectories(renders), revealURL: library
-                ))
-            }
+        let fcpRoots = ProbeSupport.hasFullDiskAccess ? [URL.home("Movies"), URL.home("Documents")] : []
+        let libraries = fcpRoots.flatMap { $0.children().filter { $0.pathExtension == "fcpbundle" } }
+        async let fcpItems = ProbeSupport.items(for: libraries) { library in
+            let renders = library.children().filter(\.isDirectory)
+                .map { $0.appending(path: "Render Files") }
+                .filter(\.exists)
+            guard !renders.isEmpty else { return nil }
+            var total: Int64 = 0
+            for folder in renders { total += await DiskSize.allocated(at: folder) }
+            guard total >= 20 * ProbeSupport.megabyte else { return nil }
+            return StorageItem(
+                id: "fcp-renders-\(library.path)", category: .apps,
+                name: "Final Cut render files: \(library.deletingPathExtension().lastPathComponent)",
+                detail: "Regenerated when the project is opened. Prefer File > Delete Generated Library Files in Final Cut.",
+                sizeBytes: total, safety: .safe, action: .emptyDirectories(renders), revealURL: library
+            )
         }
 
+        let items = await entryItems + fcpItems
         return items.sorted { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
     }
 }
