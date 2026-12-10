@@ -336,6 +336,56 @@ import Testing
         #expect(FastWalker.measure(at: target).bytes >= 500_000)
     }
 
+    /// open(2) refuses a path longer than `PATH_MAX`, and the walkers open
+    /// every directory by its full path, so a deeply nested folder counted
+    /// as empty.
+    @Test func filesBeyondPathMaxAreMeasured() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: "sysdata-deep-\(UUID().uuidString)")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { Self.removeDeepTree(root) }
+
+        // mkdirat from each new directory, since the full path soon exceeds
+        // what mkdir(2) accepts.
+        let component = String(repeating: "d", count: 200)
+        var fd = open(root.path, O_RDONLY | O_DIRECTORY)
+        try #require(fd >= 0)
+        var depthPath = root.path
+        for _ in 0..<8 {
+            try #require(mkdirat(fd, component, 0o755) == 0)
+            let next = openat(fd, component, O_RDONLY | O_DIRECTORY)
+            close(fd)
+            try #require(next >= 0)
+            fd = next
+            depthPath += "/" + component
+        }
+        #expect(depthPath.utf8.count > Int(PATH_MAX))
+        let fileFD = openat(fd, "deep.bin", O_WRONLY | O_CREAT, 0o644)
+        close(fd)
+        try #require(fileFD >= 0)
+        let payload = [UInt8](repeating: 0x44, count: 300_000)
+        let written = payload.withUnsafeBytes { write(fileFD, $0.baseAddress, $0.count) }
+        var st = stat()
+        fstat(fileFD, &st)
+        close(fileFD)
+        try #require(written == payload.count)
+        let onDisk = Int64(st.st_blocks) * 512
+
+        #expect(FastWalker.measure(at: root).bytes == onDisk)
+        let sizes = FastWalker.directorySizes(under: root, maxDepth: 1)
+        #expect(sizes[DiskSize.realPath(root.path)] == onDisk)
+        let latest = FastWalker.latestModificationDate(in: root, skippingNames: [])
+        #expect(latest != nil)
+    }
+
+    private static func removeDeepTree(_ url: URL) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/rm")
+        process.arguments = ["-rf", url.path]
+        guard (try? process.run()) != nil else { return }
+        process.waitUntilExit()
+    }
+
     private static func hdiutil(_ arguments: [String]) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")

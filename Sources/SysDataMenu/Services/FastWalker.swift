@@ -187,6 +187,41 @@ enum FastWalker {
         return fstat(fd, &st) != 0 || st.st_dev == rootDev
     }
 
+    /// Opens a directory the walk reached, by its full path. A path longer
+    /// than `PATH_MAX`, which open(2) refuses, is opened in pieces with
+    /// openat(2), each short enough, so a deeply nested folder is measured
+    /// instead of silently counting as empty.
+    private static func openDirectory(_ path: UnsafePointer<CChar>) -> Int32 {
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let fd = open(path, flags)
+        guard fd < 0, errno == ENAMETOOLONG else { return fd }
+
+        let length = strlen(path)
+        let limit = Int(PATH_MAX) - 1
+        var dirFD = AT_FDCWD
+        var start = 0
+        while start < length {
+            var end = length
+            if end - start > limit {
+                // Cut at the last slash that keeps the piece under the limit.
+                end = start + limit
+                while end > start && path[end] != CChar(UInt8(ascii: "/")) { end -= 1 }
+            }
+            guard end > start else {
+                if dirFD != AT_FDCWD { close(dirFD) }
+                return -1
+            }
+            var piece = Array(UnsafeBufferPointer(start: path + start, count: end - start))
+            piece.append(0)
+            let next = openat(dirFD, piece, flags)
+            if dirFD != AT_FDCWD { close(dirFD) }
+            guard next >= 0 else { return -1 }
+            dirFD = next
+            start = end + 1
+        }
+        return dirFD
+    }
+
     /// Reads the next batch of entries. A read a signal interrupted is
     /// retried, and so is one `EAGAIN` per batch; either used to end the
     /// directory as if it were empty. Other failures return `count == -1`
@@ -497,7 +532,7 @@ enum FastWalker {
 
         let fd = pathBuf.withUnsafeBufferPointer { buf -> Int32 in
             buf.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buf.count) { cStr in
-                open(cStr, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                openDirectory(cStr)
             }
         }
         guard fd >= 0 else { return MeasureAccum() }
@@ -687,7 +722,7 @@ enum FastWalker {
         if progress?.isAbandoned == true { return }
         let fd = pathBuf.withUnsafeBufferPointer { buf -> Int32 in
             buf.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buf.count) { cStr in
-                open(cStr, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                openDirectory(cStr)
             }
         }
         guard fd >= 0 else { return }
@@ -1101,7 +1136,7 @@ enum FastWalker {
         helperSlot: inout HelperSlot
     ) -> Int64 {
         if progress?.isAbandoned == true { return 0 }
-        let fd = dirPath.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
+        let fd = dirPath.withCString { openDirectory($0) }
         guard fd >= 0 else { return 0 }
         if !isOnDevice(fd, rootDev) && !isSameVolume(dirPath, rootVolumeID: rootVolumeID) {
             close(fd)
@@ -1294,7 +1329,7 @@ enum FastWalker {
         if progress?.isAbandoned == true { return }
         let fd = pathBuf.withUnsafeBufferPointer { buf -> Int32 in
             buf.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buf.count) {
-                open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                openDirectory($0)
             }
         }
         guard fd >= 0 else { return }
@@ -1603,7 +1638,7 @@ enum FastWalker {
             let dirPath = queue[qIdx]
             qIdx += 1
 
-            let fd = dirPath.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
+            let fd = dirPath.withCString { openDirectory($0) }
             guard fd >= 0 else { continue }
             guard isOnDevice(fd, rootDev) else {
                 close(fd)
