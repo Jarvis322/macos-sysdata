@@ -100,6 +100,47 @@ import Testing
         #expect(!model.canShrink(item))
         #expect(model.shrinkableItems.isEmpty)
     }
+
+    private func cache(_ id: String, at url: URL) -> StorageItem {
+        StorageItem(
+            id: id, category: .tools, name: id, detail: "detail",
+            sizeBytes: 10, safety: .safe, action: .removePaths([url])
+        )
+    }
+
+    /// Left selected, the row came back ticked once a rescan found its
+    /// folder regenerated, and joined the next batch.
+    @Test func deletingOneRowTakesItOutOfTheSelection() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let isolation = DefaultsIsolation()
+        defer { isolation.restore() }
+        let deleted = cache("deleted", at: folder)
+        let kept = cache("kept", at: URL(fileURLWithPath: "/tmp/sysdata-kept"))
+        let model = ScanModel(scansAutomatically: false, items: [deleted, kept])
+        model.movesSafeToTrash = false
+        model.setSelection(deleted, selected: true, extendingRange: false, selectableItems: model.items)
+        model.setSelection(kept, selected: true, extendingRange: false, selectableItems: model.items)
+
+        await model.reclaim(deleted)
+
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(model.items.map(\.id) == ["kept"])
+        #expect(model.selectedIDs == ["kept"])
+    }
+
+    /// A row whose folder was already gone leaves the list the same way.
+    @Test func aRowAlreadyGoneLeavesTheSelectionToo() async {
+        let missing = URL(fileURLWithPath: "/tmp/sysdata-gone-\(UUID().uuidString)")
+        let gone = cache("gone", at: missing)
+        let model = ScanModel(scansAutomatically: false, items: [gone])
+        model.selectedIDs = ["gone"]
+
+        await model.reclaim(gone)
+
+        #expect(model.items.isEmpty)
+        #expect(model.selectedIDs.isEmpty)
+    }
 }
 
 /// Returns its items at once.
@@ -152,7 +193,7 @@ private final class ScanGate: Sendable {
 /// Keeps the scans and deletes these tests run out of the history file,
 /// which is the app's own, and leaves the defaults they touch as found.
 private struct DefaultsIsolation {
-    private static let keys = [ScanHistory.enabledKey, "shrunkItemDates"]
+    private static let keys = [ScanHistory.enabledKey, "shrunkItemDates", "movesSafeToTrash"]
     private let saved: [String: Any]
 
     init() {

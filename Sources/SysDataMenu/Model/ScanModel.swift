@@ -1441,8 +1441,7 @@ final class ScanModel {
             for item in affected {
                 for url in item.claimedURLs { ScanCache.shared.invalidate(url: url) }
             }
-            items.removeAll { ids.contains($0.id) }
-            if isScanning { deletedDuringScan.formUnion(ids) }
+            removeFromList(ids)
             return true
         }
         let before = DiskSize.freeSpace()
@@ -1485,10 +1484,7 @@ final class ScanModel {
             ScanHistory.record(deleted: affected.map { ($0, $0.sizeBytes ?? 0) })
             setHistory(ScanHistory.load())
         }
-        items.removeAll { ids.contains($0.id) }
-        // A scan still running holds its own copy of what it found and would
-        // put these back as it finishes, ready to be deleted and counted again.
-        if isScanning { deletedDuringScan.formUnion(ids) }
+        removeFromList(ids)
         let after = DiskSize.freeSpace()
         let expected = affected.reduce(0) { $0 + ($1.sizeBytes ?? 0) }
         // A trashed item is renamed onto the same volume, so the drive has
@@ -1504,6 +1500,19 @@ final class ScanModel {
             noticeOffersEmptyingTheTrash = true
             notice = L("Moved to the Trash. Empty the Trash to free the space.")
         }
+    }
+
+    /// Takes deleted rows off the list and out of the selection. Left
+    /// selected, a row a rescan found regenerated came back ticked and
+    /// joined the next batch, and a plan went on listing what it no longer
+    /// had.
+    private func removeFromList(_ ids: Set<String>) {
+        items.removeAll { ids.contains($0.id) }
+        selectedIDs.subtract(ids)
+        if let anchor = selectionAnchorID, ids.contains(anchor) { selectionAnchorID = nil }
+        // A scan still running holds its own copy of what it found and would
+        // put these back as it finishes, ready to be deleted and counted again.
+        if isScanning { deletedDuringScan.formUnion(ids) }
     }
 
     /// Runs every script that needs root under one password prompt, and
