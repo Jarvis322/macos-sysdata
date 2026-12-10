@@ -81,9 +81,13 @@ struct SimulatorProbe: StorageProbe {
                             id: "sim-unavailable-\(udid)",
                             category: .simulators,
                             name: "Unavailable: \(name)",
-                            detail: "Its runtime (\(runtimeName)) is no longer installed, so this device can never boot.",
+                            // Review, not Safe: "unavailable" also means a runtime
+                            // that is installed but not mounted right now, and
+                            // reinstalling one brings its devices and their app
+                            // data back.
+                            detail: "Its runtime (\(runtimeName)) is not available, so this device cannot boot until that runtime is installed again. Deleting it removes its apps and their data.",
                             sizeBytes: dataSize,
-                            safety: .safe,
+                            safety: .review,
                             action: .command(executable: xcrun, arguments: ["simctl", "delete", udid]),
                             revealURL: URL(fileURLWithPath: dataPath)
                         ))
@@ -351,7 +355,10 @@ struct XcodeProbe: StorageProbe {
             ("watchOS DeviceSupport", "watchOS DeviceSupport", "Symbols copied from connected watches.", .safe),
             ("tvOS DeviceSupport", "tvOS DeviceSupport", "Symbols copied from connected Apple TVs.", .safe),
             ("visionOS DeviceSupport", "visionOS DeviceSupport", "Symbols copied from connected Vision Pro devices.", .safe),
-            ("Preview simulators", "UserData/Previews/Simulator Devices", "Devices SwiftUI previews spin up. Recreated on demand.", .safe),
+            // Review: Xcode keeps these booted while previews are open, and a
+            // booted device's mapped files cannot be deleted, which would stop
+            // an unattended delete halfway.
+            ("Preview simulators", "UserData/Previews/Simulator Devices", "Devices SwiftUI previews spin up. Recreated on demand. Quit Xcode first.", .review),
             ("Archives", "Archives", "Release archives with dSYMs. Keep any build you still need to symbolicate crashes for.", .review),
         ]
 

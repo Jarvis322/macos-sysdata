@@ -78,9 +78,12 @@ extension Recovery {
         let id = item.id
 
         // Logs, temporary files and memory images: nothing reads them back.
-        if id.hasPrefix("log-") || id.hasPrefix("temp-") || id == "sys-vm" || id.hasPrefix("sim-unavailable-") {
+        if id.hasPrefix("log-") || id.hasPrefix("temp-") || id == "sys-vm" {
             return .notNeeded
         }
+        // Its apps and their data would be back with its runtime; deleted,
+        // they are not.
+        if id.hasPrefix("sim-unavailable-") { return .gone }
 
         if localCaches.contains(id) || id.hasPrefix("jetbrains-caches-") || id.hasPrefix("android-studio-cache-")
             || id.hasPrefix("fcp-renders-") || id.hasPrefix("xcode-deriveddata-") || id == "xcode-DerivedData"

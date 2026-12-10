@@ -31,13 +31,14 @@ import Testing
     @Test func whatNothingRecreatesIsNeverPromisedBack() {
         for id in ["backup-0000", "vm-/Users/x/Parallels/Win.pvm", "sim-erase-ABCD", "docker-volumes",
                    "trash", "app-support-Notion", "app-group-group.x", "tool-hidden-.foo", "other-/Users/x/big",
-                   "tool-.claude", "xcode-Archives", "jetbrains-old-PyCharm2023.2", "chat-group.net.whatsapp"] {
+                   "tool-.claude", "xcode-Archives", "jetbrains-old-PyCharm2023.2", "chat-group.net.whatsapp",
+                   "sim-unavailable-ABCD"] {
             #expect(item(id, .apps).recovery == .gone, "\(id)")
         }
     }
 
     @Test func logsAndTemporaryFilesAreNotNeeded() {
-        for id in ["log-user", "log-unified", "temp-tmp", "temp-cache", "sys-vm", "sim-unavailable-ABCD"] {
+        for id in ["log-user", "log-unified", "temp-tmp", "temp-cache", "sys-vm"] {
             #expect(item(id, .logs).recovery == .notNeeded, "\(id)")
         }
     }
