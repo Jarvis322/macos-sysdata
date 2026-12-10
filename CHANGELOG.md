@@ -5,6 +5,36 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.15.2 — 2026-12-10
+
+A pass over everything that could hang, delete the wrong thing or show a
+wrong size.
+
+- **No more five-minute spinner on the low-space button.** A tool started
+  with uvx after the scan holds uv's cache, and cleaning it waited for
+  uv to give up. While uv runs its cache is now left alone, with a note
+  saying why, also when uv is not on the search path.
+- **Docker prunes the daemon that was measured.** The commands ran
+  against whichever context was current, so a `docker context use` in
+  between pruned another machine.
+- **Asks first:** the current JetBrains cache (it holds Local History),
+  simulators whose runtime is unavailable (reinstalling it brings them
+  back), preview simulators, and Mail attachment downloads (edits saved
+  to an opened attachment live only there). None of these are cleaned
+  unattended any more.
+- **Nothing waits for ever.** A command stopped by its timeout now stops
+  what it started too; the password dialog gives up after 20 minutes;
+  unattended cleans give a command two minutes. A locked file no longer
+  leaves a folder half deleted.
+- **Sizes:** resource forks were counted twice; a disk mounted inside a
+  folder was partly counted (and an attached iPhone could slow the
+  scan); a symbolic link showed its target's size although deleting it
+  frees nothing; folders deeper than the path limit read as empty.
+- **The list keeps up:** Shrink no longer comes back on a folder just
+  shrunk, a daily rescan offers Shrink for what grew since, a deleted
+  row no longer stays selected, a shrink during a scan keeps its new
+  size, and the idle-projects count matches what it selects.
+
 ## v1.15.1 — 2026-12-09
 
 - **Category headers work from the keyboard again.** v1.15.0 turned the
