@@ -12,17 +12,20 @@ import os
 /// - Stays on the starting volume (`dev == rootDev`), preventing walks from
 ///   descending into mounted DMGs or cryptex images (such as
 ///   `/private/var/run/com.apple.security.cryptexd/mnt/*`).
-/// - Fans subdirectories across a globally bounded helper pool with reusable
-///   bulk buffers and releases helper slots before waiting on nested groups so
-///   large trees saturate Apple Silicon cores without starving the pool.
+/// - Fans subdirectories across a strictly bounded helper pool (`maxHelpers`)
+///   with reusable 64 KB bulk buffers. Helper slots are acquired non-blockingly
+///   and held until closure exit, keeping live GCD thread count strictly
+///   bounded (`WalkSlots + maxHelpers`) well below libdispatch's 64-thread
+///   limit without deadlocking.
 /// - Participates in `ScanCache` hierarchical subtree caching (depths 1–6)
-///   with exact self-contained hard-link accounting (`seen == linkCount`), so
-///   editing one file inside a large multi-hundred-thousand-file folder only
-///   re-walks the modified leaf directory — even when sibling folders contain
-///   internal hard links (e.g., cloned `.git/objects`).
+///   with exact self-contained hard-link accounting (`seen == linkCount`),
+///   pre-walk `EntryStamp` capture, bounded per-subtree `watchedFiles`
+///   metadata, and automatic uncached re-walk if a cache hit meets an
+///   unresolved cross-subtree hard link.
 enum FastWalker {
     /// Bounded helper budget sized to saturate Apple Silicon SSD IOPS while
-    /// avoiding VFS lock oversubscription alongside concurrent probes.
+    /// keeping total threads (`WalkSlots` + `maxHelpers`) well below GCD's
+    /// concurrent thread limit.
     private static let maxHelpers = max(ProcessInfo.processInfo.activeProcessorCount / 2, 4)
     private static let helperPool = DispatchQueue(
         label: "local.sysdata.fastwalker",
@@ -41,20 +44,6 @@ enum FastWalker {
 
     private static func releaseHelper() {
         activeHelpers.withLock { $0 -= 1 }
-    }
-
-    /// Tracks ownership of one helper-pool slot so a helper can release its
-    /// slot right before blocking on a nested `DispatchGroup.wait()` without
-    /// ever double-releasing in `defer`.
-    private struct HelperSlot {
-        var held: Bool
-
-        mutating func releaseIfHeld() {
-            if held {
-                held = false
-                FastWalker.releaseHelper()
-            }
-        }
     }
 
     /// Reusable 64 KB bulk buffers so helper tasks don't zero-allocate 64 KB
@@ -104,6 +93,20 @@ enum FastWalker {
         }
     }
 
+    // MARK: - Watched file candidate tracking
+
+    private struct WatchedCandidate: Sendable {
+        let path: String
+        let bytes: Int64
+        let modSec: Int
+        let modNsec: Int
+    }
+
+    private static let watchedBucketLimit = 6
+    private static let watchedTopLevelLimit = 8
+    private static let watchedShallowSubtreeLimit = 4
+    private static let watchedDeepSubtreeLimit = 2
+
     // MARK: - Bulk attribute request
 
     private static func makeAttrList() -> attrlist {
@@ -151,7 +154,14 @@ enum FastWalker {
 
     // MARK: - Single-file measurement
 
-    private static func measureSingleFile(path: String, st: stat, cutoffSec: Int?, cutoffNsec: Int?) -> DiskSize.Measurement {
+    private static func measureSingleFile(
+        path: String,
+        st: stat,
+        cutoffSec: Int?,
+        cutoffNsec: Int?,
+        cache: ScanCache?,
+        canCache: Bool
+    ) -> DiskSize.Measurement {
         guard (st.st_mode & S_IFMT) == S_IFREG else {
             return DiskSize.Measurement(bytes: 0, lastModified: nil)
         }
@@ -162,9 +172,19 @@ enum FastWalker {
                 return DiskSize.Measurement(bytes: 0, lastModified: nil)
             }
         }
+        let stamp = ScanCache.EntryStamp(stat: st)
         let bytes = allocatedBytesForSingleFile(path: path, fallbackStat: st)
         let modDate = Date(timeIntervalSince1970: Double(sec) + Double(nsec) / 1e9)
-        return DiskSize.Measurement(bytes: bytes, lastModified: modDate)
+        let measurement = DiskSize.Measurement(bytes: bytes, lastModified: modDate)
+        if canCache, let cache, st.st_nlink <= 1 {
+            cache.storeMeasurement(
+                measurement,
+                forRealPath: DiskSize.realPath(path),
+                stamp: stamp,
+                watchedFiles: []
+            )
+        }
+        return measurement
     }
 
     private static func allocatedBytesForSingleFile(path: String, fallbackStat st: stat) -> Int64 {
@@ -206,22 +226,33 @@ enum FastWalker {
     /// when a scan is active and `cutoff == nil`, so editing one file inside a
     /// deeply nested tool or cache directory only re-walks the modified branch.
     private static let subtreeCacheMaxDepth = 6
-    private static let subtreeCacheMinEntries = 32
-    private static let subtreeCacheMinBytes: Int64 = 1 * 1024 * 1024
-    private static let deepSubtreeCacheMinEntries = 256
-    private static let deepSubtreeCacheMinBytes: Int64 = 10 * 1024 * 1024
 
     private static func shouldCacheSubtree(depth: Int, entries: Int, bytes: Int64) -> Bool {
-        if depth <= 4 {
-            return entries >= subtreeCacheMinEntries || bytes >= subtreeCacheMinBytes
+        switch depth {
+        case 1...2:
+            return entries >= 64 || bytes >= 2 * 1024 * 1024
+        case 3...4:
+            return entries >= 256 || bytes >= 10 * 1024 * 1024
+        default:
+            return entries >= 512 || bytes >= 25 * 1024 * 1024
         }
-        return entries >= deepSubtreeCacheMinEntries || bytes >= deepSubtreeCacheMinBytes
+    }
+
+    private static func watchedLimit(forDepth depth: Int) -> Int {
+        switch depth {
+        case 0: return watchedTopLevelLimit
+        case 1...2: return watchedShallowSubtreeLimit
+        default: return watchedDeepSubtreeLimit
+        }
     }
 
     // MARK: - Public: measure
 
     static func measure(
-        at url: URL, olderThan cutoff: Date? = nil, progress: DiskSize.WalkProgress? = nil
+        at url: URL,
+        olderThan cutoff: Date? = nil,
+        progress: DiskSize.WalkProgress? = nil,
+        cache: ScanCache = .shared
     ) -> DiskSize.Measurement {
         let rawPath = url.path
         var st = stat()
@@ -242,6 +273,7 @@ enum FastWalker {
             cutoffNsec = nil
         }
 
+        let cacheEligible = cutoff == nil && cache.isActive && DiskSize.isOnBootVolume(url)
         var rootDev = st.st_dev
         let fileType = st.st_mode & S_IFMT
         if fileType == S_IFLNK {
@@ -250,31 +282,66 @@ enum FastWalker {
                 return DiskSize.Measurement(bytes: 0, lastModified: nil)
             }
             if (target.st_mode & S_IFMT) != S_IFDIR {
-                return measureSingleFile(path: rawPath, st: target, cutoffSec: cutoffSec, cutoffNsec: cutoffNsec)
+                return measureSingleFile(
+                    path: rawPath, st: target, cutoffSec: cutoffSec, cutoffNsec: cutoffNsec,
+                    cache: cache, canCache: cacheEligible
+                )
             }
             rootDev = target.st_dev
         } else if fileType != S_IFDIR {
-            return measureSingleFile(path: rawPath, st: st, cutoffSec: cutoffSec, cutoffNsec: cutoffNsec)
+            return measureSingleFile(
+                path: rawPath, st: st, cutoffSec: cutoffSec, cutoffNsec: cutoffNsec,
+                cache: cache, canCache: cacheEligible
+            )
         }
 
         let realRoot = DiskSize.realPath(rawPath)
-        let cacheSubtrees = cutoff == nil && ScanCache.shared.isActive && DiskSize.isOnBootVolume(url)
-        let hardLinks = HardLinkSet()
+        let preWalkRootStamp = cacheEligible ? ScanCache.EntryStamp.capture(atRealPath: realRoot) : nil
 
-        let result = walkMeasureTree(
+        var result = walkMeasureTree(
             rootPath: realRoot,
             rootDev: rootDev,
             cutoffSec: cutoffSec,
             cutoffNsec: cutoffNsec,
-            cacheSubtrees: cacheSubtrees,
-            hardLinks: hardLinks,
+            cacheSubtrees: cacheEligible,
+            cache: cache,
+            hardLinks: HardLinkSet(),
             progress: progress
         )
-        // Only a total whose hard links all stay inside the folder can stand
-        // in for walking it again: a parent walked later would otherwise count
-        // a link that leads outside once here and once where it leads (#31).
-        if cacheSubtrees, result.isSelfContainedForCache {
-            ScanCache.shared.storeMeasurement(result.measurement, forRealPath: realRoot)
+
+        // Post-cache cross-subtree hard-link guard: if this walk combined at
+        // least one cached subtree with a re-walked branch that saw an
+        // unresolved multi-link inode (for example, a local `git clone` added a
+        // hard link from a cached sibling into a newly walked sibling), fall
+        // back to a full uncached walk so shared blocks are counted once (#31).
+        if cacheEligible && result.usedCacheHit && !result.isSelfContainedForCache {
+            result = walkMeasureTree(
+                rootPath: realRoot,
+                rootDev: rootDev,
+                cutoffSec: cutoffSec,
+                cutoffNsec: cutoffNsec,
+                cacheSubtrees: false,
+                cache: cache,
+                hardLinks: HardLinkSet(),
+                progress: progress
+            )
+        }
+
+        // Store top-level result when no read errors occurred. `isSelfContained`
+        // tells parent walks whether this entry can safely stand in as a child
+        // subtree (#31); top-level standalone calls (`requireSelfContained: false`)
+        // may reuse hard-link package stores (e.g. pnpm/uv) directly.
+        if cacheEligible,
+           !result.hadReadError,
+           let rootStamp = preWalkRootStamp,
+           let watched = result.materializeWatchedFiles(relativeTo: realRoot, limit: watchedTopLevelLimit) {
+            cache.storeMeasurement(
+                result.measurement,
+                forRealPath: realRoot,
+                isSelfContained: result.isSelfContainedForCache,
+                stamp: rootStamp,
+                watchedFiles: watched
+            )
         }
         return result.measurement
     }
@@ -290,13 +357,17 @@ enum FastWalker {
         var hasModTime = false
         var maxSec: Int = Int.min
         var maxNsec: Int = 0
+        var usedCacheHit = false
+        var hadReadError = false
+        var largestFiles: [WatchedCandidate] = []
+        var newestFiles: [WatchedCandidate] = []
 
         var isSelfContainedForCache: Bool {
             externalLinks == nil
         }
 
         var hasAnyContribution: Bool {
-            bytes > 0 || entries > 0 || hasModTime || externalLinks != nil
+            bytes > 0 || entries > 0 || hasModTime || externalLinks != nil || usedCacheHit || hadReadError
         }
 
         mutating func recordModTime(sec: Int, nsec: Int) {
@@ -327,9 +398,64 @@ enum FastWalker {
             }
         }
 
+        /// Considers a regular file for the bounded largest/newest watchlist.
+        /// `makePath` is only invoked when the file beats a bucket threshold,
+        /// avoiding per-file `String` allocations across 500k+ file walks.
+        mutating func considerWatchedFile(
+            bytes: Int64,
+            modSec: Int,
+            modNsec: Int,
+            makePath: () -> String
+        ) {
+            let wantsLargest = largestFiles.count < FastWalker.watchedBucketLimit
+                || bytes > largestFiles[0].bytes
+            let wantsNewest = newestFiles.count < FastWalker.watchedBucketLimit
+                || modSec > newestFiles[0].modSec
+                || (modSec == newestFiles[0].modSec && modNsec > newestFiles[0].modNsec)
+            guard wantsLargest || wantsNewest else { return }
+
+            let candidate = WatchedCandidate(path: makePath(), bytes: bytes, modSec: modSec, modNsec: modNsec)
+            if wantsLargest { insertLargest(candidate) }
+            if wantsNewest { insertNewest(candidate) }
+        }
+
+        private mutating func insertLargest(_ c: WatchedCandidate) {
+            if let existing = largestFiles.firstIndex(where: { $0.path == c.path }) {
+                largestFiles.remove(at: existing)
+            }
+            if largestFiles.count >= FastWalker.watchedBucketLimit {
+                guard c.bytes > largestFiles[0].bytes else { return }
+                largestFiles[0] = c
+            } else {
+                largestFiles.append(c)
+            }
+            // Keep index 0 as the minimum so threshold checks are O(1).
+            largestFiles.sort { $0.bytes < $1.bytes }
+        }
+
+        private mutating func insertNewest(_ c: WatchedCandidate) {
+            if let existing = newestFiles.firstIndex(where: { $0.path == c.path }) {
+                newestFiles.remove(at: existing)
+            }
+            if newestFiles.count >= FastWalker.watchedBucketLimit {
+                let minItem = newestFiles[0]
+                guard c.modSec > minItem.modSec || (c.modSec == minItem.modSec && c.modNsec > minItem.modNsec) else {
+                    return
+                }
+                newestFiles[0] = c
+            } else {
+                newestFiles.append(c)
+            }
+            newestFiles.sort {
+                $0.modSec != $1.modSec ? $0.modSec < $1.modSec : $0.modNsec < $1.modNsec
+            }
+        }
+
         mutating func merge(_ other: MeasureAccum) {
             bytes += other.bytes
             entries += other.entries
+            if other.usedCacheHit { usedCacheHit = true }
+            if other.hadReadError { hadReadError = true }
             if let otherLinks = other.externalLinks, !otherLinks.isEmpty {
                 var merged = externalLinks ?? [:]
                 for (key, incoming) in otherLinks {
@@ -349,6 +475,45 @@ enum FastWalker {
             if other.hasModTime {
                 recordModTime(sec: other.maxSec, nsec: other.maxNsec)
             }
+            for c in other.largestFiles { insertLargest(c) }
+            for c in other.newestFiles { insertNewest(c) }
+        }
+
+        /// Captures `lstat` stamps for the top watched files relative to `rootPath`.
+        /// Returns `nil` if any selected watched file disappeared during the walk,
+        /// signaling that the directory is actively changing and should not be cached.
+        func materializeWatchedFiles(relativeTo rootPath: String, limit: Int) -> [ScanCache.WatchedFile]? {
+            let prefix = rootPath == "/" ? "/" : rootPath + "/"
+            var seen: Set<String> = []
+            var selected: [String] = []
+            selected.reserveCapacity(limit)
+
+            // Prioritize newest files first (most likely to be actively appended),
+            // then largest files (VM/Docker/simulator disk images and databases).
+            for c in newestFiles.reversed() {
+                guard selected.count < limit else { break }
+                if c.path.hasPrefix(prefix), seen.insert(c.path).inserted {
+                    selected.append(c.path)
+                }
+            }
+            for c in largestFiles.reversed() {
+                guard selected.count < limit else { break }
+                if c.path.hasPrefix(prefix), seen.insert(c.path).inserted {
+                    selected.append(c.path)
+                }
+            }
+
+            var result: [ScanCache.WatchedFile] = []
+            result.reserveCapacity(selected.count)
+            for fullPath in selected {
+                guard let stamp = ScanCache.EntryStamp.capture(atRealPath: fullPath) else {
+                    return nil
+                }
+                let rel = String(fullPath.dropFirst(prefix.count))
+                guard !rel.isEmpty else { continue }
+                result.append(ScanCache.WatchedFile(relativePath: rel, stamp: stamp))
+            }
+            return result
         }
 
         var measurement: DiskSize.Measurement {
@@ -365,6 +530,7 @@ enum FastWalker {
         cutoffSec: Int?,
         cutoffNsec: Int?,
         cacheSubtrees: Bool,
+        cache: ScanCache,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?
     ) -> MeasureAccum {
@@ -376,7 +542,6 @@ enum FastWalker {
 
         var bulkBuf = borrowBuffer()
         defer { returnBuffer(bulkBuf) }
-        var noSlot = HelperSlot(held: false)
 
         return measureSubtree(
             pathBuf: &pathBuf,
@@ -386,9 +551,10 @@ enum FastWalker {
             cutoffSec: cutoffSec,
             cutoffNsec: cutoffNsec,
             cacheSubtrees: cacheSubtrees,
+            cache: cache,
             hardLinks: hardLinks,
             progress: progress,
-            helperSlot: &noSlot
+            canSpawnHelpers: true
         )
     }
 
@@ -403,16 +569,20 @@ enum FastWalker {
         cutoffSec: Int?,
         cutoffNsec: Int?,
         cacheSubtrees: Bool,
+        cache: ScanCache,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?,
-        helperSlot: inout HelperSlot
+        canSpawnHelpers: Bool
     ) -> MeasureAccum {
         // For shallow subtrees (depths 1..subtreeCacheMaxDepth), check ScanCache first.
+        // Parent walks strictly require `isSelfContained == true` so external
+        // hard links are never double-counted (#31).
         var cachedPathKey: String?
+        var preWalkStamp: ScanCache.EntryStamp?
         if cacheSubtrees && depth >= 1 && depth <= subtreeCacheMaxDepth {
             let key = String(decoding: pathBuf.dropLast(), as: UTF8.self)
-            if let hit = ScanCache.shared.lookupMeasurement(forRealPath: key) {
-                var accum = MeasureAccum(bytes: hit.bytes, entries: 1)
+            if let hit = cache.lookupMeasurement(forRealPath: key, requireSelfContained: true) {
+                var accum = MeasureAccum(bytes: hit.bytes, entries: 1, usedCacheHit: true)
                 if let date = hit.lastModified {
                     let interval = date.timeIntervalSince1970
                     let sec = Int(floor(interval))
@@ -423,6 +593,7 @@ enum FastWalker {
                 return accum
             }
             cachedPathKey = key
+            preWalkStamp = ScanCache.EntryStamp.capture(atRealPath: key)
         }
 
         let fd = pathBuf.withUnsafeBufferPointer { buf -> Int32 in
@@ -436,10 +607,12 @@ enum FastWalker {
         var children = ChildNames()
         let bulkOK = readDirectoryBulkForMeasure(
             fd: fd,
+            dirPathBuf: pathBuf,
             rootDev: rootDev,
             bulkBuf: &bulkBuf,
             cutoffSec: cutoffSec,
             cutoffNsec: cutoffNsec,
+            trackWatched: cacheSubtrees,
             hardLinks: hardLinks,
             progress: progress,
             local: &local,
@@ -448,9 +621,11 @@ enum FastWalker {
         if !bulkOK {
             readDirectoryFallbackForMeasure(
                 fd: fd,
+                dirPathBuf: pathBuf,
                 rootDev: rootDev,
                 cutoffSec: cutoffSec,
                 cutoffNsec: cutoffNsec,
+                trackWatched: cacheSubtrees,
                 hardLinks: hardLinks,
                 progress: progress,
                 local: &local,
@@ -474,7 +649,7 @@ enum FastWalker {
                 while children.bytes[end] != 0 { end += 1 }
                 let nameLen = end - start
 
-                if children.count - idx > 1 && tryAcquireHelper() {
+                if canSpawnHelpers && children.count - idx > 1 && tryAcquireHelper() {
                     spawnedHelpers = true
                     var childPath = [UInt8]()
                     childPath.reserveCapacity(baseLen + (needsSlash ? 1 : 0) + nameLen + 1)
@@ -486,9 +661,8 @@ enum FastWalker {
 
                     group.enter()
                     helperPool.async {
-                        var childSlot = HelperSlot(held: true)
                         defer {
-                            childSlot.releaseIfHeld()
+                            releaseHelper()
                             group.leave()
                         }
                         var hp = frozenPath
@@ -496,6 +670,10 @@ enum FastWalker {
                         defer { returnBuffer(hb) }
                         let sub: MeasureAccum
                         if cacheSubtrees && nextDepth <= subtreeCacheMaxDepth {
+                            // `tryAcquireHelper()` is non-blocking and slots are
+                            // only released on closure exit (`defer`), so live
+                            // helper threads stay strictly bounded at `<= maxHelpers`
+                            // while deep trees still saturate free helper slots.
                             sub = measureSubtree(
                                 pathBuf: &hp,
                                 depth: nextDepth,
@@ -504,33 +682,28 @@ enum FastWalker {
                                 cutoffSec: cutoffSec,
                                 cutoffNsec: cutoffNsec,
                                 cacheSubtrees: cacheSubtrees,
+                                cache: cache,
                                 hardLinks: hardLinks,
                                 progress: progress,
-                                helperSlot: &childSlot
+                                canSpawnHelpers: true
                             )
                         } else {
                             var deep = MeasureAccum()
-                            let deepGroup = DispatchGroup()
-                            let deepShared = OSAllocatedUnfairLock(initialState: MeasureAccum())
-                            var deepSpawned = false
+                            var ignored = false
                             measureDeepRecursive(
                                 pathBuf: &hp,
                                 rootDev: rootDev,
                                 bulkBuf: &hb,
                                 cutoffSec: cutoffSec,
                                 cutoffNsec: cutoffNsec,
+                                trackWatched: cacheSubtrees,
                                 hardLinks: hardLinks,
                                 progress: progress,
                                 local: &deep,
-                                group: deepGroup,
-                                sharedAccum: deepShared,
-                                spawnedHelpers: &deepSpawned
+                                group: group,
+                                sharedAccum: sharedAccum,
+                                spawnedHelpers: &ignored
                             )
-                            if deepSpawned {
-                                childSlot.releaseIfHeld()
-                                deepGroup.wait()
-                                deep.merge(deepShared.withLock { $0 })
-                            }
                             sub = deep
                         }
                         if sub.hasAnyContribution {
@@ -552,9 +725,10 @@ enum FastWalker {
                             cutoffSec: cutoffSec,
                             cutoffNsec: cutoffNsec,
                             cacheSubtrees: cacheSubtrees,
+                            cache: cache,
                             hardLinks: hardLinks,
                             progress: progress,
-                            helperSlot: &helperSlot
+                            canSpawnHelpers: canSpawnHelpers
                         )
                         local.merge(sub)
                     } else {
@@ -564,6 +738,7 @@ enum FastWalker {
                             bulkBuf: &bulkBuf,
                             cutoffSec: cutoffSec,
                             cutoffNsec: cutoffNsec,
+                            trackWatched: cacheSubtrees,
                             hardLinks: hardLinks,
                             progress: progress,
                             local: &local,
@@ -579,7 +754,6 @@ enum FastWalker {
             }
 
             if spawnedHelpers {
-                helperSlot.releaseIfHeld()
                 group.wait()
                 local.merge(sharedAccum.withLock { $0 })
             }
@@ -589,8 +763,17 @@ enum FastWalker {
         // skip them even if a sibling subtree changes.
         if let key = cachedPathKey,
            local.isSelfContainedForCache,
-           shouldCacheSubtree(depth: depth, entries: local.entries, bytes: local.bytes) {
-            ScanCache.shared.storeMeasurement(local.measurement, forRealPath: key)
+           !local.hadReadError,
+           shouldCacheSubtree(depth: depth, entries: local.entries, bytes: local.bytes),
+           let stamp = preWalkStamp,
+           let watched = local.materializeWatchedFiles(relativeTo: key, limit: watchedLimit(forDepth: depth)) {
+            cache.storeMeasurement(
+                local.measurement,
+                forRealPath: key,
+                isSelfContained: true,
+                stamp: stamp,
+                watchedFiles: watched
+            )
         }
 
         return local
@@ -602,6 +785,7 @@ enum FastWalker {
         bulkBuf: inout [UInt8],
         cutoffSec: Int?,
         cutoffNsec: Int?,
+        trackWatched: Bool,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?,
         local: inout MeasureAccum,
@@ -619,10 +803,12 @@ enum FastWalker {
         var children = ChildNames()
         let bulkOK = readDirectoryBulkForMeasure(
             fd: fd,
+            dirPathBuf: pathBuf,
             rootDev: rootDev,
             bulkBuf: &bulkBuf,
             cutoffSec: cutoffSec,
             cutoffNsec: cutoffNsec,
+            trackWatched: trackWatched,
             hardLinks: hardLinks,
             progress: progress,
             local: &local,
@@ -631,9 +817,11 @@ enum FastWalker {
         if !bulkOK {
             readDirectoryFallbackForMeasure(
                 fd: fd,
+                dirPathBuf: pathBuf,
                 rootDev: rootDev,
                 cutoffSec: cutoffSec,
                 cutoffNsec: cutoffNsec,
+                trackWatched: trackWatched,
                 hardLinks: hardLinks,
                 progress: progress,
                 local: &local,
@@ -680,6 +868,7 @@ enum FastWalker {
                         bulkBuf: &hb,
                         cutoffSec: cutoffSec,
                         cutoffNsec: cutoffNsec,
+                        trackWatched: trackWatched,
                         hardLinks: hardLinks,
                         progress: progress,
                         local: &hl,
@@ -704,6 +893,7 @@ enum FastWalker {
                     bulkBuf: &bulkBuf,
                     cutoffSec: cutoffSec,
                     cutoffNsec: cutoffNsec,
+                    trackWatched: trackWatched,
                     hardLinks: hardLinks,
                     progress: progress,
                     local: &local,
@@ -718,12 +908,20 @@ enum FastWalker {
         }
     }
 
+    private static func makeFullChildPath(dirPathBuf: [UInt8], namePtr: UnsafePointer<UInt8>, nameLen: Int) -> String {
+        let dirStr = String(decoding: dirPathBuf.dropLast(), as: UTF8.self)
+        let nameStr = String(decoding: UnsafeBufferPointer(start: namePtr, count: nameLen), as: UTF8.self)
+        return dirStr == "/" ? "/" + nameStr : dirStr + "/" + nameStr
+    }
+
     private static func readDirectoryBulkForMeasure(
         fd: Int32,
+        dirPathBuf: [UInt8],
         rootDev: dev_t,
         bulkBuf: inout [UInt8],
         cutoffSec: Int?,
         cutoffNsec: Int?,
+        trackWatched: Bool,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?,
         local: inout MeasureAccum,
@@ -739,9 +937,11 @@ enum FastWalker {
             }
             if count < 0 {
                 let err = errno
+                if err == EINTR { continue }
                 if err == ENOTSUP || err == EINVAL || err == ENOSYS {
                     return false
                 }
+                local.hadReadError = true
                 return true
             }
             let batchCount = Int(count)
@@ -870,6 +1070,15 @@ enum FastWalker {
                                 if hasMod {
                                     local.recordModTime(sec: modSec, nsec: modNsec)
                                 }
+                                if trackWatched, let namePtr, nameLen > 0 {
+                                    local.considerWatchedFile(
+                                        bytes: allocBytes,
+                                        modSec: hasMod ? modSec : Int.min,
+                                        modNsec: hasMod ? modNsec : 0
+                                    ) {
+                                        makeFullChildPath(dirPathBuf: dirPathBuf, namePtr: namePtr, nameLen: nameLen)
+                                    }
+                                }
                             }
                         }
                     }
@@ -882,9 +1091,11 @@ enum FastWalker {
 
     private static func readDirectoryFallbackForMeasure(
         fd: Int32,
+        dirPathBuf: [UInt8],
         rootDev: dev_t,
         cutoffSec: Int?,
         cutoffNsec: Int?,
+        trackWatched: Bool,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?,
         local: inout MeasureAccum,
@@ -934,8 +1145,14 @@ enum FastWalker {
                         let isFirst = st.st_nlink <= 1
                             || hardLinks.isFirstSighting(device: st.st_dev, fileID: st.st_ino)
                         if isFirst {
-                            local.bytes += Int64(st.st_blocks) * 512
+                            let bytes = Int64(st.st_blocks) * 512
+                            local.bytes += bytes
                             local.recordModTime(sec: sec, nsec: nsec)
+                            if trackWatched {
+                                local.considerWatchedFile(bytes: bytes, modSec: sec, modNsec: nsec) {
+                                    makeFullChildPath(dirPathBuf: dirPathBuf, namePtr: u8, nameLen: nameLen)
+                                }
+                            }
                         }
                     }
                 }
@@ -960,19 +1177,43 @@ enum FastWalker {
         return VolumeToken(value: id)
     }
 
+    struct DirectorySizesResult: Sendable {
+        let sizes: [String: Int64]
+        let rootStamp: ScanCache.EntryStamp?
+        let watchedFiles: [ScanCache.WatchedFile]?
+        let hadReadError: Bool
+    }
+
     /// Parallel, `getattrlistbulk`-powered replacement for `DiskSize.directorySizes`.
     /// Reuses cached self-contained subtrees from `ScanCache` when active.
     static func directorySizes(
-        under root: URL, maxDepth: Int, skipping: Set<String> = [], progress: DiskSize.WalkProgress? = nil
+        under root: URL,
+        maxDepth: Int,
+        skipping: Set<String> = [],
+        progress: DiskSize.WalkProgress? = nil,
+        cache: ScanCache = .shared
     ) -> [String: Int64] {
+        directorySizesWithMetadata(
+            under: root, maxDepth: maxDepth, skipping: skipping, progress: progress, cache: cache
+        ).sizes
+    }
+
+    static func directorySizesWithMetadata(
+        under root: URL,
+        maxDepth: Int,
+        skipping: Set<String> = [],
+        progress: DiskSize.WalkProgress? = nil,
+        cache: ScanCache = .shared
+    ) -> DirectorySizesResult {
         let rootPath = DiskSize.realPath(root.path)
         var rootStat = stat()
         guard lstat(rootPath, &rootStat) == 0, (rootStat.st_mode & S_IFMT) == S_IFDIR else {
-            return [:]
+            return DirectorySizesResult(sizes: [:], rootStamp: nil, watchedFiles: nil, hadReadError: false)
         }
         let rootDev = rootStat.st_dev
+        let rootStamp = ScanCache.EntryStamp(stat: rootStat)
         let rootVolumeID = volumeToken(forPath: rootPath)
-        let cacheSubtrees = ScanCache.shared.isActive && DiskSize.isOnBootVolume(root)
+        let cacheSubtrees = cache.isActive && DiskSize.isOnBootVolume(root)
 
         let skipped = Set(skipping.map(DiskSize.realPath))
         var skipAncestors = Set<String>()
@@ -987,30 +1228,47 @@ enum FastWalker {
             }
         }
 
-        let hardLinks = HardLinkSet()
-        let results = OSAllocatedUnfairLock<[String: Int64]>(initialState: [:])
-        var noSlot = HelperSlot(held: false)
-
-        let rootTotal = walkDirectorySizes(
-            dirPath: rootPath,
-            depth: 0,
-            maxDepth: maxDepth,
-            rootDev: rootDev,
-            rootVolumeID: rootVolumeID,
-            skipped: skipped,
-            skipAncestors: skipAncestors,
-            cacheSubtrees: cacheSubtrees,
-            hardLinks: hardLinks,
-            progress: progress,
-            results: results,
-            helperSlot: &noSlot
-        )
-
-        var dict = results.withLock { $0 }
-        if rootTotal > 0 {
-            dict[rootPath, default: 0] += rootTotal
+        func runWalk(useCache: Bool) -> (dict: [String: Int64], meta: MeasureAccum) {
+            let hardLinks = HardLinkSet()
+            let results = OSAllocatedUnfairLock<[String: Int64]>(initialState: [:])
+            let meta = walkDirectorySizes(
+                dirPath: rootPath,
+                depth: 0,
+                maxDepth: maxDepth,
+                rootDev: rootDev,
+                rootVolumeID: rootVolumeID,
+                skipped: skipped,
+                skipAncestors: skipAncestors,
+                cacheSubtrees: useCache,
+                cache: cache,
+                hardLinks: hardLinks,
+                progress: progress,
+                results: results,
+                canSpawnHelpers: true
+            )
+            var dict = results.withLock { $0 }
+            if meta.bytes > 0 {
+                dict[rootPath, default: 0] += meta.bytes
+            }
+            return (dict, meta)
         }
-        return dict
+
+        var (dict, meta) = runWalk(useCache: cacheSubtrees)
+        // Same post-cache hard-link guard as `measure`: if a cached leaf met
+        // an unresolved multi-link inode in a sibling, re-walk cleanly.
+        if cacheSubtrees && meta.usedCacheHit && !meta.isSelfContainedForCache {
+            (dict, meta) = runWalk(useCache: false)
+        }
+
+        let watched = (!meta.hadReadError && cacheSubtrees)
+            ? meta.materializeWatchedFiles(relativeTo: rootPath, limit: watchedTopLevelLimit)
+            : nil
+        return DirectorySizesResult(
+            sizes: dict,
+            rootStamp: rootStamp,
+            watchedFiles: watched,
+            hadReadError: meta.hadReadError
+        )
     }
 
     private static func walkDirectorySizes(
@@ -1022,32 +1280,37 @@ enum FastWalker {
         skipped: Set<String>,
         skipAncestors: Set<String>,
         cacheSubtrees: Bool,
+        cache: ScanCache,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?,
         results: OSAllocatedUnfairLock<[String: Int64]>,
-        helperSlot: inout HelperSlot
-    ) -> Int64 {
+        canSpawnHelpers: Bool
+    ) -> MeasureAccum {
         let fd = dirPath.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
-        guard fd >= 0 else { return 0 }
+        guard fd >= 0 else { return MeasureAccum() }
 
         var bulkBuf = borrowBuffer()
-        var directFileBytes: Int64 = 0
+        var local = MeasureAccum()
         var childDirs: [(name: String, dev: dev_t)] = []
 
         let bulkOK = readDirectoryBulkForSizes(
             fd: fd,
+            dirPath: dirPath,
             bulkBuf: &bulkBuf,
+            trackWatched: cacheSubtrees,
             hardLinks: hardLinks,
             progress: progress,
-            fileBytes: &directFileBytes,
+            local: &local,
             childDirs: &childDirs
         )
         if !bulkOK {
             readDirectoryFallbackForSizes(
                 fd: fd,
+                dirPath: dirPath,
+                trackWatched: cacheSubtrees,
                 hardLinks: hardLinks,
                 progress: progress,
-                fileBytes: &directFileBytes,
+                local: &local,
                 childDirs: &childDirs
             )
         }
@@ -1068,50 +1331,57 @@ enum FastWalker {
             validChildren.append(childPath)
         }
 
-        guard !validChildren.isEmpty else { return directFileBytes }
+        guard !validChildren.isEmpty else { return local }
 
-        let childrenSum = OSAllocatedUnfairLock<Int64>(initialState: 0)
+        let childrenAccum = OSAllocatedUnfairLock(initialState: MeasureAccum())
         let localGroup = DispatchGroup()
         var spawnedHelpers = false
-        var localSubtreeTotal: Int64 = 0
 
         for idx in 0..<validChildren.count {
             let childPath = validChildren[idx]
             let nextDepth = depth + 1
             let hasSkippedInside = skipAncestors.contains(childPath)
-            // At `nextDepth >= maxDepth` with no skipped descendants, we only
-            // need this subtree's aggregate size (and at `nextDepth == maxDepth`,
-            // record it into `results`). Checking `ScanCache` here avoids opening
-            // and enumerating every depth-`maxDepth` directory on warm scans.
             let isLeafPureSubtree = nextDepth >= maxDepth && !hasSkippedInside
 
-            let measureChild: @Sendable (inout HelperSlot) -> Int64 = { slot in
+            let measureChild: @Sendable (Bool) -> MeasureAccum = { allowHelpers in
                 if isLeafPureSubtree {
-                    if cacheSubtrees, let hit = ScanCache.shared.lookupMeasurement(forRealPath: childPath) {
+                    if cacheSubtrees, let hit = cache.lookupMeasurement(forRealPath: childPath, requireSelfContained: true) {
                         progress?.advance()
                         if nextDepth == maxDepth && hit.bytes > 0 {
                             results.withLock { $0[childPath, default: 0] += hit.bytes }
                         }
-                        return hit.bytes
+                        return MeasureAccum(bytes: hit.bytes, entries: 1, usedCacheHit: true)
                     }
+                    let preStamp = cacheSubtrees ? ScanCache.EntryStamp.capture(atRealPath: childPath) : nil
                     let accum = Self.fastSumSameVolumeTree(
                         rootPath: childPath,
                         rootDev: rootDev,
                         rootVolumeID: rootVolumeID,
+                        trackWatched: cacheSubtrees,
                         hardLinks: hardLinks,
                         progress: progress,
-                        helperSlot: &slot
+                        canSpawnHelpers: allowHelpers
                     )
-                    if cacheSubtrees && accum.isSelfContainedForCache
-                        && shouldCacheSubtree(depth: nextDepth, entries: accum.entries, bytes: accum.bytes) {
-                        ScanCache.shared.storeMeasurement(accum.measurement, forRealPath: childPath)
+                    if cacheSubtrees,
+                       accum.isSelfContainedForCache,
+                       !accum.hadReadError,
+                       shouldCacheSubtree(depth: nextDepth, entries: accum.entries, bytes: accum.bytes),
+                       let preStamp,
+                       let watched = accum.materializeWatchedFiles(relativeTo: childPath, limit: watchedLimit(forDepth: nextDepth)) {
+                        cache.storeMeasurement(
+                            accum.measurement,
+                            forRealPath: childPath,
+                            isSelfContained: true,
+                            stamp: preStamp,
+                            watchedFiles: watched
+                        )
                     }
                     if nextDepth == maxDepth && accum.bytes > 0 {
                         results.withLock { $0[childPath, default: 0] += accum.bytes }
                     }
-                    return accum.bytes
+                    return accum
                 } else {
-                    let subTotal = Self.walkDirectorySizes(
+                    let sub = Self.walkDirectorySizes(
                         dirPath: childPath,
                         depth: nextDepth,
                         maxDepth: maxDepth,
@@ -1120,52 +1390,52 @@ enum FastWalker {
                         skipped: skipped,
                         skipAncestors: skipAncestors,
                         cacheSubtrees: cacheSubtrees,
+                        cache: cache,
                         hardLinks: hardLinks,
                         progress: progress,
                         results: results,
-                        helperSlot: &slot
+                        canSpawnHelpers: allowHelpers
                     )
-                    if nextDepth <= maxDepth && subTotal > 0 {
-                        results.withLock { $0[childPath, default: 0] += subTotal }
+                    if nextDepth <= maxDepth && sub.bytes > 0 {
+                        results.withLock { $0[childPath, default: 0] += sub.bytes }
                     }
-                    return subTotal
+                    return sub
                 }
             }
 
-            if validChildren.count - idx > 1 && tryAcquireHelper() {
+            if canSpawnHelpers && validChildren.count - idx > 1 && tryAcquireHelper() {
                 spawnedHelpers = true
                 localGroup.enter()
                 helperPool.async {
-                    var childSlot = HelperSlot(held: true)
                     defer {
-                        childSlot.releaseIfHeld()
+                        releaseHelper()
                         localGroup.leave()
                     }
-                    let sub = measureChild(&childSlot)
-                    if sub > 0 {
-                        childrenSum.withLock { $0 += sub }
+                    let sub = measureChild(true)
+                    if sub.hasAnyContribution {
+                        childrenAccum.withLock { $0.merge(sub) }
                     }
                 }
             } else {
-                localSubtreeTotal += measureChild(&helperSlot)
+                local.merge(measureChild(canSpawnHelpers))
             }
         }
 
         if spawnedHelpers {
-            helperSlot.releaseIfHeld()
             localGroup.wait()
-            return directFileBytes + localSubtreeTotal + childrenSum.withLock { $0 }
+            local.merge(childrenAccum.withLock { $0 })
         }
-        return directFileBytes + localSubtreeTotal
+        return local
     }
 
     private static func fastSumSameVolumeTree(
         rootPath: String,
         rootDev: dev_t,
         rootVolumeID: VolumeToken?,
+        trackWatched: Bool,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?,
-        helperSlot: inout HelperSlot
+        canSpawnHelpers: Bool
     ) -> MeasureAccum {
         let group = DispatchGroup()
         let sharedSum = OSAllocatedUnfairLock(initialState: MeasureAccum())
@@ -1185,16 +1455,17 @@ enum FastWalker {
             bulkBuf: &bulkBuf,
             rootDev: rootDev,
             rootVolumeID: rootVolumeID,
+            trackWatched: trackWatched,
             hardLinks: hardLinks,
             progress: progress,
             local: &local,
             group: group,
             sharedSum: sharedSum,
+            canSpawnHelpers: canSpawnHelpers,
             spawnedHelpers: &spawnedHelpers
         )
 
         if spawnedHelpers {
-            helperSlot.releaseIfHeld()
             group.wait()
             local.merge(sharedSum.withLock { $0 })
         }
@@ -1206,11 +1477,13 @@ enum FastWalker {
         bulkBuf: inout [UInt8],
         rootDev: dev_t,
         rootVolumeID: VolumeToken?,
+        trackWatched: Bool,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?,
         local: inout MeasureAccum,
         group: DispatchGroup,
         sharedSum: OSAllocatedUnfairLock<MeasureAccum>,
+        canSpawnHelpers: Bool,
         spawnedHelpers: inout Bool
     ) {
         let fd = pathBuf.withUnsafeBufferPointer { buf -> Int32 in
@@ -1223,10 +1496,12 @@ enum FastWalker {
         var children = ChildNames()
         let bulkOK = readDirectoryBulkForMeasure(
             fd: fd,
+            dirPathBuf: pathBuf,
             rootDev: rootDev,
             bulkBuf: &bulkBuf,
             cutoffSec: nil,
             cutoffNsec: nil,
+            trackWatched: trackWatched,
             hardLinks: hardLinks,
             progress: progress,
             local: &local,
@@ -1235,9 +1510,11 @@ enum FastWalker {
         if !bulkOK {
             readDirectoryFallbackForMeasure(
                 fd: fd,
+                dirPathBuf: pathBuf,
                 rootDev: rootDev,
                 cutoffSec: nil,
                 cutoffNsec: nil,
+                trackWatched: trackWatched,
                 hardLinks: hardLinks,
                 progress: progress,
                 local: &local,
@@ -1256,7 +1533,7 @@ enum FastWalker {
             var end = start
             while children.bytes[end] != 0 { end += 1 }
 
-            if children.count - idx > 1 && tryAcquireHelper() {
+            if canSpawnHelpers && children.count - idx > 1 && tryAcquireHelper() {
                 spawnedHelpers = true
                 var childPath = [UInt8]()
                 childPath.reserveCapacity(baseLen + (needsSlash ? 1 : 0) + (end - start) + 1)
@@ -1279,8 +1556,9 @@ enum FastWalker {
                     var ignored = false
                     sumSameVolumeRecursive(
                         pathBuf: &hp, bulkBuf: &hb, rootDev: rootDev, rootVolumeID: rootVolumeID,
-                        hardLinks: hardLinks, progress: progress, local: &hl,
-                        group: group, sharedSum: sharedSum, spawnedHelpers: &ignored
+                        trackWatched: trackWatched, hardLinks: hardLinks, progress: progress,
+                        local: &hl, group: group, sharedSum: sharedSum,
+                        canSpawnHelpers: true, spawnedHelpers: &ignored
                     )
                     let final = hl
                     if final.hasAnyContribution {
@@ -1295,8 +1573,9 @@ enum FastWalker {
 
                 sumSameVolumeRecursive(
                     pathBuf: &pathBuf, bulkBuf: &bulkBuf, rootDev: rootDev, rootVolumeID: rootVolumeID,
-                    hardLinks: hardLinks, progress: progress, local: &local,
-                    group: group, sharedSum: sharedSum, spawnedHelpers: &spawnedHelpers
+                    trackWatched: trackWatched, hardLinks: hardLinks, progress: progress,
+                    local: &local, group: group, sharedSum: sharedSum,
+                    canSpawnHelpers: canSpawnHelpers, spawnedHelpers: &spawnedHelpers
                 )
 
                 pathBuf.removeSubrange(baseLen..<pathBuf.count)
@@ -1307,13 +1586,16 @@ enum FastWalker {
 
     private static func readDirectoryBulkForSizes(
         fd: Int32,
+        dirPath: String,
         bulkBuf: inout [UInt8],
+        trackWatched: Bool,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?,
-        fileBytes: inout Int64,
+        local: inout MeasureAccum,
         childDirs: inout [(name: String, dev: dev_t)]
     ) -> Bool {
         var attrList = makeAttrList()
+        let prefix = dirPath == "/" ? "/" : dirPath + "/"
         while true {
             let count = bulkBuf.withUnsafeMutableBytes { raw -> Int32 in
                 getattrlistbulk(fd, &attrList, raw.baseAddress, raw.count, 0)
@@ -1321,7 +1603,9 @@ enum FastWalker {
             if count == 0 { return true }
             if count < 0 {
                 let err = errno
+                if err == EINTR { continue }
                 if err == ENOTSUP || err == EINVAL || err == ENOSYS { return false }
+                local.hadReadError = true
                 return true
             }
             progress?.advance(by: Int(count))
@@ -1374,7 +1658,14 @@ enum FastWalker {
                         field = field.advanced(by: MemoryLayout<fsobj_type_t>.size)
                     }
 
+                    var modSec = 0
+                    var modNsec = 0
+                    var hasMod = false
                     if (returned.commonattr & attrgroup_t(ATTR_CMN_MODTIME)) != 0 {
+                        let ts = field.loadUnaligned(as: timespec.self)
+                        modSec = ts.tv_sec
+                        modNsec = ts.tv_nsec
+                        hasMod = true
                         field = field.advanced(by: MemoryLayout<timespec>.size)
                     }
 
@@ -1403,9 +1694,20 @@ enum FastWalker {
                         if (returned.fileattr & attrgroup_t(ATTR_FILE_RSRCALLOCSIZE)) != 0 {
                             allocBytes += field.loadUnaligned(as: off_t.self)
                         }
-                        if allocBytes > 0 {
-                            if linkCount <= 1 || hardLinks.isFirstSighting(device: dev, fileID: fileID) {
-                                fileBytes += allocBytes
+                        if linkCount > 1 {
+                            local.recordMultiLink(device: dev, fileID: fileID, linkCount: linkCount)
+                        }
+                        if linkCount <= 1 || hardLinks.isFirstSighting(device: dev, fileID: fileID) {
+                            local.bytes += allocBytes
+                            if trackWatched, let namePtr, nameLen > 0 {
+                                local.considerWatchedFile(
+                                    bytes: allocBytes,
+                                    modSec: hasMod ? modSec : Int.min,
+                                    modNsec: hasMod ? modNsec : 0
+                                ) {
+                                    let name = String(decoding: UnsafeBufferPointer(start: namePtr, count: nameLen), as: UTF8.self)
+                                    return prefix + name
+                                }
                             }
                         }
                     }
@@ -1418,9 +1720,11 @@ enum FastWalker {
 
     private static func readDirectoryFallbackForSizes(
         fd: Int32,
+        dirPath: String,
+        trackWatched: Bool,
         hardLinks: HardLinkSet,
         progress: DiskSize.WalkProgress?,
-        fileBytes: inout Int64,
+        local: inout MeasureAccum,
         childDirs: inout [(name: String, dev: dev_t)]
     ) {
         let dupFD = dup(fd)
@@ -1430,6 +1734,7 @@ enum FastWalker {
         }
         defer { closedir(dir) }
 
+        let prefix = dirPath == "/" ? "/" : dirPath + "/"
         var batchCount = 0
         while let entry = readdir(dir) {
             batchCount += 1
@@ -1451,10 +1756,21 @@ enum FastWalker {
                         let name = String(decoding: UnsafeBufferPointer(start: u8, count: nameLen), as: UTF8.self)
                         childDirs.append((name, st.st_dev))
                     } else if mode == S_IFREG {
-                        let bytes = Int64(st.st_blocks) * 512
-                        if bytes > 0 {
-                            if st.st_nlink <= 1 || hardLinks.isFirstSighting(device: st.st_dev, fileID: st.st_ino) {
-                                fileBytes += bytes
+                        if st.st_nlink > 1 {
+                            local.recordMultiLink(device: st.st_dev, fileID: st.st_ino, linkCount: UInt32(st.st_nlink))
+                        }
+                        if st.st_nlink <= 1 || hardLinks.isFirstSighting(device: st.st_dev, fileID: st.st_ino) {
+                            let bytes = Int64(st.st_blocks) * 512
+                            local.bytes += bytes
+                            if trackWatched {
+                                local.considerWatchedFile(
+                                    bytes: bytes,
+                                    modSec: st.st_mtimespec.tv_sec,
+                                    modNsec: st.st_mtimespec.tv_nsec
+                                ) {
+                                    let name = String(decoding: UnsafeBufferPointer(start: u8, count: nameLen), as: UTF8.self)
+                                    return prefix + name
+                                }
                             }
                         }
                     }
@@ -1485,6 +1801,12 @@ enum FastWalker {
     static func latestModificationDate(
         in root: URL, skippingNames: Set<String>, limit: Int = 20_000
     ) -> Date? {
+        latestModificationDetails(in: root, skippingNames: skippingNames, limit: limit, collectWatched: false).date
+    }
+
+    static func latestModificationDetails(
+        in root: URL, skippingNames: Set<String>, limit: Int = 20_000, collectWatched: Bool
+    ) -> (date: Date?, watchedFiles: [ScanCache.WatchedFile]) {
         let rootPath = DiskSize.realPath(root.path)
         var bulkBuf = borrowBuffer()
         defer { returnBuffer(bulkBuf) }
@@ -1492,18 +1814,7 @@ enum FastWalker {
         var queue: [String] = [rootPath]
         var qIdx = 0
         var seen = 0
-        var hasBest = false
-        var bestSec = Int.min
-        var bestNsec = 0
-
-        @inline(__always)
-        func record(_ sec: Int, _ nsec: Int) {
-            if !hasBest || sec > bestSec || (sec == bestSec && nsec > bestNsec) {
-                hasBest = true
-                bestSec = sec
-                bestNsec = nsec
-            }
-        }
+        var accum = MeasureAccum()
 
         while qIdx < queue.count && seen < limit {
             let dirPath = queue[qIdx]
@@ -1516,13 +1827,14 @@ enum FastWalker {
             var bulkSupported = true
             let prefix = dirPath == "/" ? "/" : dirPath + "/"
 
-            bulkLoop: while seen < limit {
+            while seen < limit {
                 let count = bulkBuf.withUnsafeMutableBytes { raw -> Int32 in
                     getattrlistbulk(fd, &attrList, raw.baseAddress, raw.count, 0)
                 }
                 if count == 0 { break }
                 if count < 0 {
                     let err = errno
+                    if err == EINTR { continue }
                     if err == ENOTSUP || err == EINVAL || err == ENOSYS {
                         bulkSupported = false
                     }
@@ -1590,7 +1902,13 @@ enum FastWalker {
                                     queue.append(prefix + name)
                                 }
                             } else if objType == UInt32(VREG.rawValue), hasMod {
-                                record(modSec, modNsec)
+                                accum.recordModTime(sec: modSec, nsec: modNsec)
+                                if collectWatched {
+                                    accum.considerWatchedFile(bytes: 0, modSec: modSec, modNsec: modNsec) {
+                                        let name = String(decoding: UnsafeBufferPointer(start: namePtr, count: nameLen), as: UTF8.self)
+                                        return prefix + name
+                                    }
+                                }
                             }
                         }
 
@@ -1622,7 +1940,17 @@ enum FastWalker {
                                         queue.append(prefix + name)
                                     }
                                 } else if mode == S_IFREG {
-                                    record(st.st_mtimespec.tv_sec, st.st_mtimespec.tv_nsec)
+                                    accum.recordModTime(sec: st.st_mtimespec.tv_sec, nsec: st.st_mtimespec.tv_nsec)
+                                    if collectWatched {
+                                        accum.considerWatchedFile(
+                                            bytes: 0,
+                                            modSec: st.st_mtimespec.tv_sec,
+                                            modNsec: st.st_mtimespec.tv_nsec
+                                        ) {
+                                            let name = String(decoding: UnsafeBufferPointer(start: u8, count: nameLen), as: UTF8.self)
+                                            return prefix + name
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1635,7 +1963,11 @@ enum FastWalker {
             close(fd)
         }
 
-        return hasBest ? Date(timeIntervalSince1970: Double(bestSec) + Double(bestNsec) / 1e9) : nil
+        let date: Date? = accum.hasModTime
+            ? Date(timeIntervalSince1970: Double(accum.maxSec) + Double(accum.maxNsec) / 1e9)
+            : nil
+        let watched = collectWatched ? (accum.materializeWatchedFiles(relativeTo: rootPath, limit: watchedShallowSubtreeLimit) ?? []) : []
+        return (date, watched)
     }
 
     private static func isSameVolume(_ path: String, rootVolumeID: VolumeToken?) -> Bool {

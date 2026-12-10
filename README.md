@@ -330,7 +330,7 @@ Two files it writes, and two macOS makes for it. All four on the machine:
 | --- | --- |
 | `~/Library/Preferences/local.sysdata.menu.plist` | the switches, the sort order, hidden item ids |
 | `~/Library/Application Support/SysDataMenu/history.json` | each scan's item sizes, and each deletion with its paths |
-| `~/Library/Caches/local.sysdata.menu` | macOS's own cache folder for the app |
+| `~/Library/Caches/local.sysdata.menu` | macOS's cache folder plus `scan-cache.bin`, a disk-validated folder-size cache for faster rescans (Option-click Rescan clears it) |
 | `~/Library/HTTPStorages/local.sysdata.menu` | what URLSession keeps for the update check |
 
 The history file exists so the list can show what changed; it holds no more

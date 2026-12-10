@@ -382,28 +382,40 @@ struct ProjectProbe: StorageProbe {
     /// an edit three folders down would not show at the top; the walk is what
     /// finds it. It stops after a bounded number of entries so a huge
     /// repository costs no more than a small one.
-    static func lastActivity(in project: URL, limit: Int = 20_000) -> Date? {
-        let useCache = limit == 20_000 && ScanCache.shared.isActive && DiskSize.isOnBootVolume(project)
+    static func lastActivity(in project: URL, limit: Int = 20_000, cache: ScanCache = .shared) -> Date? {
+        let useCache = limit == 20_000 && cache.isActive && DiskSize.isOnBootVolume(project)
         let real = useCache ? DiskSize.realPath(project.path) : ""
-        if useCache, let cached = ScanCache.shared.lookupActivityDate(forRealPath: real) {
+        if useCache, let cached = cache.lookupActivityDate(forRealPath: real) {
             return cached
         }
 
+        let preWalkStamp = useCache ? ScanCache.EntryStamp.capture(atRealPath: real) : nil
         var newest: Date?
         var indexStat = stat()
         let indexPath = project.appending(path: ".git/index").path
+        var gitIndexStamp: ScanCache.EntryStamp?
         if stat(indexPath, &indexStat) == 0 {
             let ts = indexStat.st_mtimespec
             newest = Date(timeIntervalSince1970: Double(ts.tv_sec) + Double(ts.tv_nsec) / 1e9)
+            if useCache {
+                gitIndexStamp = ScanCache.EntryStamp.capture(atRealPath: real + "/.git/index")
+            }
         }
-        if let walked = FastWalker.latestModificationDate(
-            in: project, skippingNames: activitySkipNames, limit: limit
-        ) {
-            if walked > (newest ?? .distantPast) { newest = walked }
+        let walked = FastWalker.latestModificationDetails(
+            in: project, skippingNames: activitySkipNames, limit: limit, collectWatched: useCache
+        )
+        if let date = walked.date, date > (newest ?? .distantPast) {
+            newest = date
         }
 
-        if useCache {
-            ScanCache.shared.storeActivityDate(newest, forRealPath: real)
+        if useCache, let preWalkStamp {
+            cache.storeActivityDate(
+                newest,
+                forRealPath: real,
+                stamp: preWalkStamp,
+                gitIndexStamp: gitIndexStamp,
+                watchedFiles: walked.watchedFiles
+            )
         }
         return newest
     }

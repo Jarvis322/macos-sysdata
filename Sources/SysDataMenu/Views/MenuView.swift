@@ -985,6 +985,9 @@ private struct HeaderScanButton: View {
             progress: model.probesTotal > 0 && model.probesFinished < model.probesTotal
                 ? Double(model.probesFinished) / Double(model.probesTotal) : nil
         ) {
+            if NSEvent.modifierFlags.contains(.option) {
+                ScanCache.shared.clearAll()
+            }
             Task { await model.scan() }
         }
     }

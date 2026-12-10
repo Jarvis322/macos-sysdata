@@ -122,18 +122,21 @@ enum DiskSize {
         await measure(at: url, olderThan: cutoff).bytes
     }
 
-    static func measure(at url: URL, olderThan cutoff: Date? = nil) async -> Measurement {
-        if cutoff == nil, ScanCache.shared.isActive {
+    static func measure(
+        at url: URL, olderThan cutoff: Date? = nil, cache: ScanCache = .shared
+    ) async -> Measurement {
+        if cutoff == nil, cache.isActive {
             let real = realPath(url.path)
-            if let cached = ScanCache.shared.lookupMeasurement(forRealPath: real) {
+            if let cached = cache.lookupMeasurement(forRealPath: real) {
                 return cached
             }
-            // `FastWalker` stores the total itself, and only when no hard
-            // link inside leads out of the folder.
-            return await watched { progress in measureSync(at: url, olderThan: nil, progress: progress) }
+            // `FastWalker` stores the total itself when no read errors occurred,
+            // recording `isSelfContained` so parent walks never reuse a folder
+            // with external hard links (#31).
+            return await watched { progress in measureSync(at: url, olderThan: nil, progress: progress, cache: cache) }
                 ?? Measurement(bytes: 0, lastModified: nil, stalled: true)
         }
-        return await watched { progress in measureSync(at: url, olderThan: cutoff, progress: progress) }
+        return await watched { progress in measureSync(at: url, olderThan: cutoff, progress: progress, cache: cache) }
             ?? Measurement(bytes: 0, lastModified: nil, stalled: true)
     }
 
@@ -141,8 +144,10 @@ enum DiskSize {
         measureSync(at: url, olderThan: cutoff).bytes
     }
 
-    static func measureSync(at url: URL, olderThan cutoff: Date? = nil, progress: WalkProgress? = nil) -> Measurement {
-        FastWalker.measure(at: url, olderThan: cutoff, progress: progress)
+    static func measureSync(
+        at url: URL, olderThan cutoff: Date? = nil, progress: WalkProgress? = nil, cache: ScanCache = .shared
+    ) -> Measurement {
+        FastWalker.measure(at: url, olderThan: cutoff, progress: progress, cache: cache)
     }
 
     /// Allocated size of every directory under `root` up to `maxDepth` levels,
@@ -154,46 +159,59 @@ enum DiskSize {
     /// already explains, and the ones Finder counts as Photos or Mail rather
     /// than System Data — which is most of the files on a developer Mac.
     static func directorySizes(
-        under root: URL, maxDepth: Int, skipping: Set<String> = [], progress: WalkProgress? = nil
+        under root: URL, maxDepth: Int, skipping: Set<String> = [], progress: WalkProgress? = nil,
+        cache: ScanCache = .shared
     ) -> [String: Int64] {
-        if ScanCache.shared.isActive {
+        if cache.isActive {
             let rootReal = realPath(root.path)
-            if let cached = ScanCache.shared.lookupDirectorySizes(
+            if let cached = cache.lookupDirectorySizes(
                 forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping
             ) {
                 return cached
             }
-            let sizes = FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress)
-            if isOnBootVolume(root) {
-                ScanCache.shared.storeDirectorySizes(sizes, forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping)
+            let result = FastWalker.directorySizesWithMetadata(
+                under: root, maxDepth: maxDepth, skipping: skipping, progress: progress, cache: cache
+            )
+            if !result.hadReadError, isOnBootVolume(root),
+               let stamp = result.rootStamp, let watched = result.watchedFiles {
+                cache.storeDirectorySizes(
+                    result.sizes, forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping,
+                    stamp: stamp, watchedFiles: watched
+                )
             }
-            return sizes
+            return result.sizes
         }
-        return FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress)
+        return FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress, cache: cache)
     }
 
     /// Async wrapper for `directorySizes` that checks `ScanCache` before
     /// acquiring a `watched` slot and spawning a stall-watchdog task.
     static func directorySizesWatched(
-        under root: URL, maxDepth: Int, skipping: Set<String> = []
+        under root: URL, maxDepth: Int, skipping: Set<String> = [], cache: ScanCache = .shared
     ) async -> [String: Int64]? {
-        if ScanCache.shared.isActive {
+        if cache.isActive {
             let rootReal = realPath(root.path)
-            if let cached = ScanCache.shared.lookupDirectorySizes(
+            if let cached = cache.lookupDirectorySizes(
                 forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping
             ) {
                 return cached
             }
-            guard let sizes = await watched({ progress in
-                FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress)
+            guard let result = await watched({ progress in
+                FastWalker.directorySizesWithMetadata(
+                    under: root, maxDepth: maxDepth, skipping: skipping, progress: progress, cache: cache
+                )
             }) else { return nil }
-            if isOnBootVolume(root) {
-                ScanCache.shared.storeDirectorySizes(sizes, forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping)
+            if !result.hadReadError, isOnBootVolume(root),
+               let stamp = result.rootStamp, let watched = result.watchedFiles {
+                cache.storeDirectorySizes(
+                    result.sizes, forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping,
+                    stamp: stamp, watchedFiles: watched
+                )
             }
-            return sizes
+            return result.sizes
         }
         return await watched { progress in
-            FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress)
+            FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress, cache: cache)
         }
     }
 
