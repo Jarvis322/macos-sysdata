@@ -50,7 +50,9 @@ import Testing
         #expect(items.count == 2)
 
         let current = try #require(items.first { $0.id == "jetbrains-caches-PyCharm2024.3" })
-        #expect(current.safety == .safe)
+        // It holds Local History, which no relaunch rebuilds, so it is never
+        // in an unattended clean.
+        #expect(current.safety == .review)
         #expect(current.action.paths == [caches.appending(path: "PyCharm2024.3")],
                 "the current version's settings must never be touched")
 

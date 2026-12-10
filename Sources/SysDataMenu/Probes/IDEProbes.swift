@@ -49,12 +49,14 @@ struct JetBrainsProbe: StorageProbe {
             let caches = cachesRoot.appending(path: version.folderName)
             let settings = settingsRoot.appending(path: version.folderName)
 
+            // Review, not Safe: the folder also keeps Local History, which no
+            // relaunch rebuilds, and the IDE may be open and indexing.
             if newest[version.product] == version {
                 return await ProbeSupport.directoryItem(
                     id: "jetbrains-caches-\(version.folderName)", category: .tools,
                     name: "\(version.label) caches",
-                    detail: "Indexes and local history of the current version. Rebuilt on the next launch, which takes a while on a large project.",
-                    url: caches, safety: .safe, action: .emptyDirectories([caches]),
+                    detail: "Indexes and Local History of the current version. Indexes rebuild on the next launch, which takes a while on a large project; Local History does not come back. Quit the IDE first.",
+                    url: caches, safety: .review, action: .emptyDirectories([caches]),
                     minimumBytes: 20 * ProbeSupport.megabyte
                 )
             }
