@@ -288,8 +288,10 @@ struct SystemProbe: StorageProbe {
         let mailDownloads = URL.home("Library/Containers/com.apple.mail/Data/Library/Mail Downloads")
         async let mailItem = ProbeSupport.directoryItem(
             id: "sys-mail-downloads", category: .system, name: "Mail attachment downloads",
-            detail: "Attachments opened from Mail. The originals stay in the messages.",
-            url: mailDownloads, safety: .safe, action: .emptyDirectories([mailDownloads]),
+            // Review: an attachment opened from Mail, edited and saved is
+            // saved here, and the message keeps only the original.
+            detail: "Attachments opened from Mail. The originals stay in the messages, but changes saved to an opened attachment are only here.",
+            url: mailDownloads, safety: .review, action: .emptyDirectories([mailDownloads]),
             minimumBytes: ProbeSupport.megabyte
         )
 
