@@ -210,7 +210,7 @@ struct MenuView: View {
             message: L("%@ free · %@ of safe items can go now",
                        model.freeBytes.byteString, model.safeAutoBytes.byteString)
         ) {
-            if model.busyItemIDs.isEmpty {
+            if model.pendingItemIDs.isEmpty {
                 Button(L("Free %@", model.safeAutoBytes.byteString)) {
                     Task { await model.reclaimSafeNow() }
                 }
@@ -635,7 +635,7 @@ struct MenuView: View {
                     ForEach(projects) { project in
                         ProjectRow(
                             project: project,
-                            isBusy: project.items.contains { model.busyItemIDs.contains($0.id) }
+                            isBusy: project.items.contains { model.pendingItemIDs.contains($0.id) }
                         ) { archive(project) }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
@@ -1433,7 +1433,7 @@ private struct FooterSection: View {
                     .monospacedDigit()
             }
             .buttonStyle(PanelButtonStyle(kind: .destructive, compact: true))
-            .disabled(!model.busyItemIDs.isEmpty)
+            .disabled(!model.pendingItemIDs.isEmpty)
         }
         .padding(.leading, 14)
         .padding(.trailing, 8)

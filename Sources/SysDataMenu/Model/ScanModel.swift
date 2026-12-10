@@ -51,12 +51,28 @@ final class ScanModel {
     private(set) var freeBytes: Int64 = DiskSize.freeSpace()
     private(set) var capacityBytes: Int64 = DiskSize.capacity()
     private(set) var reclaimedBytes: Int64 = 0
+    /// Items being deleted or shrunk right now.
     private(set) var busyItemIDs: Set<String> = [] {
         didSet {
             guard busyItemIDs != oldValue else { return }
-            syncRowBusyStates(oldValue: oldValue)
+            syncRowBusyStates(previously: oldValue.union(_queuedItemIDs))
         }
     }
+    /// Items in a delete still waiting for the one before it. Shown as busy,
+    /// so a queued delete does not look like nothing happened, but kept apart
+    /// from `busyItemIDs`, which a batch reads as "another delete has it".
+    private(set) var queuedItemIDs: Set<String> = [] {
+        didSet {
+            guard queuedItemIDs != oldValue else { return }
+            syncRowBusyStates(previously: _busyItemIDs.union(oldValue))
+        }
+    }
+    /// How many queued batches hold each item, so one finishing does not
+    /// clear an item another batch still waits to delete.
+    @ObservationIgnored private var queuedCounts: [String: Int] = [:]
+
+    /// Everything a row or button should show as in progress.
+    var pendingItemIDs: Set<String> { busyItemIDs.union(queuedItemIDs) }
     /// Short description of what the scan is doing right now.
     private(set) var phase = ""
     /// How far through the probes the scan is. The window shows the count
@@ -309,7 +325,9 @@ final class ScanModel {
             // clean of the safe subset. Both are no-ops unless switched on.
             await WeeklyDigest.check(log: history)
             await GrowthAlert.check(log: history)
-            await autoCleanIfDue()
+            // Not awaited: it waits in the delete queue behind whatever the
+            // person started, and the next day's scan should not wait too.
+            Task { await autoCleanIfDue() }
             try? await Task.sleep(for: Self.rescanInterval)
         }
     }
@@ -412,7 +430,7 @@ final class ScanModel {
         if let existing = rowStates[id] { return existing }
         let state = RowState(
             isSelected: _selectedIDs.contains(id),
-            isBusy: _busyItemIDs.contains(id)
+            isBusy: _busyItemIDs.contains(id) || _queuedItemIDs.contains(id)
         )
         rowStates[id] = state
         return state
@@ -439,12 +457,13 @@ final class ScanModel {
         }
     }
 
-    private func syncRowBusyStates(oldValue: Set<String>) {
+    private func syncRowBusyStates(previously oldValue: Set<String>) {
         guard !rowStates.isEmpty else { return }
-        for id in _busyItemIDs where !oldValue.contains(id) {
+        let now = _busyItemIDs.union(_queuedItemIDs)
+        for id in now where !oldValue.contains(id) {
             if let state = rowStates[id], !state.isBusy { state.isBusy = true }
         }
-        for id in oldValue where !_busyItemIDs.contains(id) {
+        for id in oldValue where !now.contains(id) {
             if let state = rowStates[id], state.isBusy { state.isBusy = false }
         }
     }
@@ -1029,6 +1048,19 @@ final class ScanModel {
     /// a batch the person started could otherwise overlap: each cleared the
     /// other's failures, and an item in both was deleted and counted twice.
     func reclaim(_ batch: [StorageItem], unattended: Bool = false) async {
+        // Busy from the moment it is queued, not only once its turn comes: a
+        // delete waiting behind another one otherwise looked like nothing
+        // happened, and could be pressed again.
+        let queued = Set(batch.map(\.id))
+        for id in queued { queuedCounts[id, default: 0] += 1 }
+        queuedItemIDs = Set(queuedCounts.keys)
+        defer {
+            for id in queued {
+                let left = (queuedCounts[id] ?? 1) - 1
+                queuedCounts[id] = left > 0 ? left : nil
+            }
+            queuedItemIDs = Set(queuedCounts.keys)
+        }
         let previous = reclaimQueue
         let run = Task { @MainActor in
             await previous?.value

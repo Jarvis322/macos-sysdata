@@ -129,6 +129,34 @@ import Testing
         #expect(model.selectedIDs == ["kept"])
     }
 
+    /// A delete waiting behind another one shows as busy from the moment it
+    /// is queued, so it can be seen and is not pressed again.
+    @Test func aQueuedDeleteIsBusyBeforeItsTurn() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let isolation = DefaultsIsolation()
+        defer { isolation.restore() }
+        let slow = StorageItem(
+            id: "slow", category: .tools, name: "slow", detail: "detail", sizeBytes: 10, safety: .safe,
+            action: .command(executable: "/bin/sleep", arguments: ["1"])
+        )
+        let waiting = cache("waiting", at: folder)
+        let model = ScanModel(scansAutomatically: false, items: [slow, waiting])
+        model.movesSafeToTrash = false
+
+        let first = Task { await model.reclaim([slow]) }
+        while !model.busyItemIDs.contains("slow") { await Task.yield() }
+        let second = Task { await model.reclaim([waiting]) }
+        while !model.queuedItemIDs.contains("waiting") { await Task.yield() }
+        #expect(model.rowState(for: "waiting").isBusy)
+        #expect(model.items.contains { $0.id == "slow" }, "the first delete is still running")
+
+        await first.value
+        await second.value
+        #expect(model.pendingItemIDs.isEmpty)
+        #expect(model.items.isEmpty)
+    }
+
     /// A row whose folder was already gone leaves the list the same way.
     @Test func aRowAlreadyGoneLeavesTheSelectionToo() async {
         let missing = URL(fileURLWithPath: "/tmp/sysdata-gone-\(UUID().uuidString)")
