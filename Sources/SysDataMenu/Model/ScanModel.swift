@@ -235,6 +235,10 @@ final class ScanModel {
     @ObservationIgnored private var anythingWentToTheTrash = false
     /// Items deleted while a scan was still running, kept out of its results.
     @ObservationIgnored private var deletedDuringScan: Set<String> = []
+    /// Sizes of items shrunk while a scan was still running. The scan may
+    /// have measured them before, and its results would put the old size
+    /// back on the list and into the history.
+    @ObservationIgnored private var shrunkDuringScan: [String: Int64] = [:]
     /// Non-error feedback, such as "moved to the Trash".
     var notice: String?
     /// When each item was last shrunk, so the button does not come back
@@ -892,6 +896,7 @@ final class ScanModel {
         probesTotal = probes.count
         if !keepsList { items = [] }
         deletedDuringScan = []
+        shrunkDuringScan = [:]
 
         await ScanCache.shared.withActiveScan {
             // Each probe's findings land as they arrive rather than all at the
@@ -1268,8 +1273,11 @@ final class ScanModel {
         } else {
             mergeRowFacts(computed, computedAt: revision)
         }
-        // Read after the wait: a delete may have finished during it.
-        items = results.filter { !deletedDuringScan.contains($0.id) }
+        // Read after the wait: a delete or a shrink may have finished during it.
+        items = results.compactMap { item in
+            guard !deletedDuringScan.contains(item.id) else { return nil }
+            return shrunkDuringScan[item.id].map(item.resized) ?? item
+        }
     }
 
     /// Adds facts worked out off the main thread from `revision`'s state.
@@ -1377,6 +1385,7 @@ final class ScanModel {
             if let index = items.firstIndex(where: { $0.id == item.id }) {
                 items[index] = item.resized(to: after)
             }
+            if isScanning { shrunkDuringScan[item.id] = after }
             reclaimedBytes += saved
             freeBytes = DiskSize.freeSpace()
             purgeableBytes = DiskSize.purgeableSpace()

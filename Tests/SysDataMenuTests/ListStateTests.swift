@@ -171,6 +171,31 @@ import Testing
         #expect(row(base) != row(item(builtAt: .now)))
         #expect(row(base) != row(item(hiddenWith: "parent")))
     }
+
+    /// The scan measured the folder before the Shrink, and its results used
+    /// to replace the list as it finished, putting the old size back and
+    /// writing it into the history.
+    @Test func aShrinkDuringAScanKeepsItsSize() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let isolation = DefaultsIsolation()
+        defer { isolation.restore() }
+        let measured = shrinkable(folder, bytes: 200 * Self.megabyte)
+        let model = ScanModel(scansAutomatically: false)
+        let gate = ScanGate()
+        model.scanSources = .init(probes: [FixedProbe(items: [measured])]) { _ in gate.probe() }
+
+        let scan = Task { await model.scan() }
+        await gate.waitUntilReached()
+        try #require(model.items.map(\.id) == [measured.id])
+        await model.shrink(measured)
+        let shrunk = try #require(model.items.first?.sizeBytes)
+        try #require(shrunk < 200 * Self.megabyte)
+        gate.release()
+        await scan.value
+
+        #expect(model.items.map(\.sizeBytes) == [shrunk])
+    }
 }
 
 /// Returns its items at once.
