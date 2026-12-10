@@ -116,8 +116,12 @@ struct DockerProbe: StorageProbe {
         )
         async let projectUsage = DockerProjects.usage(docker: docker)
         let endpoint = await endpointResult
-        let engine = endpoint.flatMap { $0.succeeded ? Self.engineData(forEndpoint: $0.output) : nil } ?? []
-        var items = Self.items(fromSystemDF: df.output, docker: docker, reveal: engine.first ?? vms, claims: engine)
+        let host = endpoint.flatMap { $0.succeeded ? $0.output.trimmingCharacters(in: .whitespacesAndNewlines) : nil }
+        let engine = host.map { Self.engineData(forEndpoint: $0) } ?? []
+        var items = Self.items(
+            fromSystemDF: df.output, docker: docker, reveal: engine.first ?? vms, claims: engine,
+            host: host.flatMap { $0.isEmpty ? nil : $0 }
+        )
         if let usage = await projectUsage {
             items += DockerProjects.items(from: usage, docker: docker, engineData: engine)
         }
@@ -179,7 +183,13 @@ struct DockerProbe: StorageProbe {
     /// dangling build cache, so the row promised gigabytes of unused images it
     /// would never touch. Split, each size is what its own command frees, and
     /// volumes — where databases live — are a separate decision.
-    static func items(fromSystemDF output: String, docker: String, reveal: URL?, claims: [URL] = []) -> [StorageItem] {
+    ///
+    /// `host` is the daemon these sizes came from. Without it the prune would
+    /// go to whichever context is current when it runs, and a
+    /// `docker context use` in between would prune another machine.
+    static func items(
+        fromSystemDF output: String, docker: String, reveal: URL?, claims: [URL] = [], host: String? = nil
+    ) -> [StorageItem] {
         let reclaimable = reclaimableByType(output)
         let kinds: [(type: String, id: String, name: String, detail: String, safety: Safety, arguments: [String])] = [
             ("Build Cache", "docker-build-cache", "Docker build cache",
@@ -200,7 +210,8 @@ struct DockerProbe: StorageProbe {
             return StorageItem(
                 id: kind.id, category: .docker, name: kind.name, detail: kind.detail,
                 sizeBytes: bytes, safety: kind.safety,
-                action: .command(executable: docker, arguments: kind.arguments), revealURL: reveal,
+                action: .command(executable: docker, arguments: (host.map { ["--host", $0] } ?? []) + kind.arguments),
+                revealURL: reveal,
                 alsoClaims: claims
             )
         }

@@ -24,6 +24,21 @@ struct DockerBreakdownTests {
         #expect(sizes["Build Cache"] == 3_100_000_000)
     }
 
+    /// The prune goes to the daemon that was measured, not to whichever
+    /// context is current when it runs.
+    @Test func prunesArePinnedToTheScannedDaemon() {
+        let host = "unix:///Users/someone/.colima/default/docker.sock"
+        let items = DockerProbe.items(fromSystemDF: output, docker: "/usr/local/bin/docker", reveal: nil, host: host)
+        #expect(!items.isEmpty)
+        for item in items {
+            guard case .command(_, let arguments) = item.action else {
+                Issue.record("\(item.id) does not run a command")
+                continue
+            }
+            #expect(Array(arguments.prefix(2)) == ["--host", host])
+        }
+    }
+
     @Test func aKindWithNothingToFreeGetsNoRow() {
         let items = DockerProbe.items(fromSystemDF: output, docker: "/usr/local/bin/docker", reveal: nil)
         #expect(Set(items.map(\.id)) == ["docker-images", "docker-volumes", "docker-build-cache"])
