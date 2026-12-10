@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import os
 import Testing
 @testable import SysDataMenu
 
@@ -71,6 +73,32 @@ import Testing
         model.mergeRowFacts(worked, computedAt: revision)
 
         #expect(!model.canShrink(item))
+    }
+
+    /// Already compressed is an answer too, but nothing a view observed
+    /// changed with it, so the row kept offering Shrink.
+    @Test func aShrinkThatFindsTheFolderDoneRedrawsWhatOfferedIt() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let isolation = DefaultsIsolation()
+        defer { isolation.restore() }
+        _ = try await FolderCompression.shrink(folder)
+        let item = shrinkable(folder, bytes: 200 * Self.megabyte)
+        let model = ScanModel(scansAutomatically: false, items: [item])
+        #expect(model.canShrink(item))
+        let redrawn = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = model.canShrink(item)
+            _ = model.shrinkableItems
+        } onChange: {
+            redrawn.withLock { $0 = true }
+        }
+
+        await model.shrink(item)
+
+        #expect(redrawn.withLock { $0 })
+        #expect(!model.canShrink(item))
+        #expect(model.shrinkableItems.isEmpty)
     }
 }
 

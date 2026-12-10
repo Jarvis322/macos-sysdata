@@ -159,7 +159,11 @@ final class ScanModel {
     /// Bumped whenever `history` is replaced, so the answers derived from it
     /// can be kept instead of walking the log again for every redraw.
     @ObservationIgnored private(set) var historyRevision = 0
-    @ObservationIgnored private(set) var rowFactsRevision = 0
+    /// Bumped whenever the row facts are forgotten or replaced. Tracked, and
+    /// read by every question answered from them: a Shrink that finds its
+    /// folder already compressed changes nothing else a view observes, and
+    /// its row and the "can be stored compressed" card stayed as they were.
+    private(set) var rowFactsRevision = 0
     @ObservationIgnored private var growthCache: (revision: Int, value: [StorageCategory: Int64])?
     @ObservationIgnored private var weeklyChangeCache: (revision: Int, value: Int64?)?
     @ObservationIgnored private var itemChangeCache: (revision: Int, value: [String: Int64])?
@@ -476,7 +480,7 @@ final class ScanModel {
                 continue
             }
             if !query.isEmpty, !item.matches(filter: query) { continue }
-            if shrinkOnly, !canShrink(item) { continue }
+            if shrinkOnly, !facts(for: item).canShrink { continue }
             if !item.action.isManual {
                 map[item.category, default: []].append(item.id)
             }
@@ -1223,17 +1227,20 @@ final class ScanModel {
     }
 
     func canShrink(_ item: StorageItem) -> Bool {
-        facts(for: item).canShrink
+        _ = rowFactsRevision
+        return facts(for: item).canShrink
     }
 
     /// Whether tapping the row's title opens its breakdown. A folder that is
     /// not there opens nothing, so the chevron is not offered for it.
     func canExpand(_ item: StorageItem) -> Bool {
-        facts(for: item).canExpand
+        _ = rowFactsRevision
+        return facts(for: item).canExpand
     }
 
     func idleDays(for item: StorageItem) -> Int? {
-        facts(for: item).idleDays
+        _ = rowFactsRevision
+        return facts(for: item).idleDays
     }
 
     private func facts(for item: StorageItem) -> RowFacts {
