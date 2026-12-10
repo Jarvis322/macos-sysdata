@@ -1479,6 +1479,19 @@ enum FastWalker {
                         var allocBytes: Int64 = 0
                         if (returned.fileattr & attrgroup_t(ATTR_FILE_ALLOCSIZE)) != 0 {
                             allocBytes = field.loadUnaligned(as: off_t.self)
+                        } else if let namePtr {
+                            // Some file systems leave the allocation out of a
+                            // bulk listing; the file still takes up space.
+                            var st = stat()
+                            let ok = namePtr.withMemoryRebound(to: CChar.self, capacity: nameLen + 1) {
+                                fstatat(fd, $0, &st, AT_SYMLINK_NOFOLLOW) == 0
+                            }
+                            if ok {
+                                allocBytes = Int64(st.st_blocks) * 512
+                                linkCount = UInt32(st.st_nlink)
+                                dev = st.st_dev
+                                fileID = st.st_ino
+                            }
                         }
                         if allocBytes > 0 {
                             if linkCount <= 1 || hardLinks.isFirstSighting(device: dev, fileID: fileID) {
