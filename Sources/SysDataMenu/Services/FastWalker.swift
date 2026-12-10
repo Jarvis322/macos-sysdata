@@ -10,9 +10,12 @@ import os
 ///   64 KB bulk kernel batches with zero Foundation/ObjC allocations per file.
 ///   `ATTR_FILE_ALLOCSIZE` already covers every fork, so the resource fork is
 ///   never added on top of it.
-/// - Stays on the starting volume (`dev == rootDev`), preventing walks from
-///   descending into mounted DMGs or cryptex images (such as
-///   `/private/var/run/com.apple.security.cryptexd/mnt/*`).
+/// - Stays on the starting volume, preventing walks from descending into
+///   mounted DMGs, FSKit volumes or cryptex images (such as
+///   `/private/var/run/com.apple.security.cryptexd/mnt/*`). A mount point
+///   reports the device of the directory it covers, so children flagged by
+///   `ATTR_DIR_MOUNTSTATUS` are never opened, and every opened directory is
+///   checked with `fstat` against the starting device.
 /// - Fans subdirectories across a globally bounded helper pool with reusable
 ///   bulk buffers and releases helper slots before waiting on nested groups so
 ///   large trees saturate Apple Silicon cores without starving the pool.
@@ -117,6 +120,7 @@ enum FastWalker {
             | attrgroup_t(ATTR_CMN_DEVID)
             | attrgroup_t(ATTR_CMN_MODTIME)
             | attrgroup_t(ATTR_CMN_FILEID)
+        list.dirattr = attrgroup_t(ATTR_DIR_MOUNTSTATUS)
         list.fileattr = attrgroup_t(ATTR_FILE_LINKCOUNT)
             | attrgroup_t(ATTR_FILE_ALLOCSIZE)
         return list
@@ -130,7 +134,28 @@ enum FastWalker {
             | attrgroup_t(ATTR_CMN_ERROR)
             | attrgroup_t(ATTR_CMN_OBJTYPE)
             | attrgroup_t(ATTR_CMN_MODTIME)
+        list.dirattr = attrgroup_t(ATTR_DIR_MOUNTSTATUS)
         return list
+    }
+
+    /// Whether a directory entry is a mount point or an automount trigger.
+    /// Its `ATTR_CMN_DEVID` is that of the directory it covers, so a device
+    /// comparison alone lets a walk into the mounted volume, and opening a
+    /// trigger mounts a network share.
+    @inline(__always)
+    private static func isMountBoundary(returned: attribute_set_t, field: UnsafeRawPointer) -> Bool {
+        guard (returned.dirattr & attrgroup_t(ATTR_DIR_MOUNTSTATUS)) != 0 else { return false }
+        let status = field.loadUnaligned(as: UInt32.self)
+        return (status & UInt32(DIR_MNTSTATUS_MNTPOINT | DIR_MNTSTATUS_TRIGGER)) != 0
+    }
+
+    /// Whether an opened directory lies on `rootDev`. Backstop for mount
+    /// points the listing did not flag, on file systems that do not report a
+    /// mount status.
+    @inline(__always)
+    private static func isOnDevice(_ fd: Int32, _ rootDev: dev_t) -> Bool {
+        var st = stat()
+        return fstat(fd, &st) != 0 || st.st_dev == rootDev
     }
 
     /// Compact storage for child directory names collected from one directory
@@ -424,6 +449,10 @@ enum FastWalker {
             }
         }
         guard fd >= 0 else { return MeasureAccum() }
+        guard isOnDevice(fd, rootDev) else {
+            close(fd)
+            return MeasureAccum()
+        }
 
         var local = MeasureAccum()
         var children = ChildNames()
@@ -608,6 +637,10 @@ enum FastWalker {
             }
         }
         guard fd >= 0 else { return }
+        guard isOnDevice(fd, rootDev) else {
+            close(fd)
+            return
+        }
 
         var children = ChildNames()
         let bulkOK = readDirectoryBulkForMeasure(
@@ -813,7 +846,8 @@ enum FastWalker {
                         // Do not cross mount boundaries into mounted DMGs,
                         // cryptex runtime images, or external volumes.
                         if let namePtr, nameLen > 0, !isDotOrDotDot(namePtr, length: nameLen),
-                           (dev == 0 || dev == rootDev) {
+                           (dev == 0 || dev == rootDev),
+                           !isMountBoundary(returned: returned, field: field) {
                             children.append(namePtr, length: nameLen)
                         }
                     } else if objType == UInt32(VREG.rawValue) {
@@ -1017,6 +1051,10 @@ enum FastWalker {
     ) -> Int64 {
         let fd = dirPath.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
         guard fd >= 0 else { return 0 }
+        if !isOnDevice(fd, rootDev) && !isSameVolume(dirPath, rootVolumeID: rootVolumeID) {
+            close(fd)
+            return 0
+        }
 
         var bulkBuf = borrowBuffer()
         var directFileBytes: Int64 = 0
@@ -1207,6 +1245,10 @@ enum FastWalker {
             }
         }
         guard fd >= 0 else { return }
+        guard isOnDevice(fd, rootDev) else {
+            close(fd)
+            return
+        }
 
         var children = ChildNames()
         let bulkOK = readDirectoryBulkForMeasure(
@@ -1373,7 +1415,8 @@ enum FastWalker {
                     }
 
                     if objType == UInt32(VDIR.rawValue) {
-                        if let namePtr, nameLen > 0, !isDotOrDotDot(namePtr, length: nameLen) {
+                        if let namePtr, nameLen > 0, !isDotOrDotDot(namePtr, length: nameLen),
+                           !isMountBoundary(returned: returned, field: field) {
                             let name = String(decoding: UnsafeBufferPointer(start: namePtr, count: nameLen), as: UTF8.self)
                             childDirs.append((name, dev))
                         }
@@ -1473,6 +1516,10 @@ enum FastWalker {
         var bulkBuf = borrowBuffer()
         defer { returnBuffer(bulkBuf) }
 
+        var rootStat = stat()
+        guard stat(rootPath, &rootStat) == 0 else { return nil }
+        let rootDev = rootStat.st_dev
+
         var queue: [String] = [rootPath]
         var qIdx = 0
         var seen = 0
@@ -1495,6 +1542,10 @@ enum FastWalker {
 
             let fd = dirPath.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
             guard fd >= 0 else { continue }
+            guard isOnDevice(fd, rootDev) else {
+                close(fd)
+                continue
+            }
 
             var attrList = makeActivityAttrList()
             var bulkSupported = true
@@ -1563,6 +1614,7 @@ enum FastWalker {
                             modSec = ts.tv_sec
                             modNsec = ts.tv_nsec
                             hasMod = true
+                            field = field.advanced(by: MemoryLayout<timespec>.size)
                         }
 
                         if let namePtr, nameLen > 0, !isDotOrDotDot(namePtr, length: nameLen) {
@@ -1570,7 +1622,8 @@ enum FastWalker {
                             if seen > limit { break }
                             if objType == UInt32(VDIR.rawValue) {
                                 let name = String(decoding: UnsafeBufferPointer(start: namePtr, count: nameLen), as: UTF8.self)
-                                if !skippingNames.contains(name) && !isPackageDirectoryName(name) {
+                                if !skippingNames.contains(name) && !isPackageDirectoryName(name)
+                                    && !isMountBoundary(returned: returned, field: field) {
                                     queue.append(prefix + name)
                                 }
                             } else if objType == UInt32(VREG.rawValue), hasMod {
@@ -1600,7 +1653,7 @@ enum FastWalker {
                                 }
                                 guard ok else { return }
                                 let mode = st.st_mode & S_IFMT
-                                if mode == S_IFDIR {
+                                if mode == S_IFDIR, st.st_dev == rootDev {
                                     let name = String(decoding: UnsafeBufferPointer(start: u8, count: nameLen), as: UTF8.self)
                                     if !skippingNames.contains(name) && !isPackageDirectoryName(name) {
                                         queue.append(prefix + name)

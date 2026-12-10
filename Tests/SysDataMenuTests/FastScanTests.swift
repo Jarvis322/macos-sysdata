@@ -280,4 +280,50 @@ import Testing
         let sizes = FastWalker.directorySizes(under: root, maxDepth: 1)
         #expect(sizes[DiskSize.realPath(root.path)] == onDisk)
     }
+
+    /// A mount point reports the device of the directory it covers, so the
+    /// walk took a volume mounted inside the measured folder as part of it.
+    @Test(.timeLimit(.minutes(2))) func walkersDoNotEnterAVolumeMountedInside() throws {
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appending(path: "sysdata-mount-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: work) }
+        let root = work.appending(path: "root")
+        let mountPoint = root.appending(path: "mnt")
+        try fm.createDirectory(at: mountPoint, withIntermediateDirectories: true)
+        let image = work.appending(path: "volume.dmg")
+
+        guard Self.hdiutil(["create", "-size", "10m", "-fs", "APFS", "-volname", "SysDataTest", image.path]),
+              Self.hdiutil(["attach", "-nobrowse", "-mountpoint", mountPoint.path, image.path])
+        else { try Test.cancel("hdiutil could not create or attach a disk image") }
+        defer { _ = Self.hdiutil(["detach", "-force", mountPoint.path]) }
+
+        let local = root.appending(path: "local.bin")
+        try Data(repeating: 0x01, count: 10_000).write(to: local)
+        let oldDate = Date().addingTimeInterval(-20 * 86_400)
+        try fm.setAttributes([.modificationDate: oldDate], ofItemAtPath: local.path)
+        try Data(repeating: 0x02, count: 2_000_000).write(to: mountPoint.appending(path: "mounted.bin"))
+        let localSize = Int64(try #require(local.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize))
+
+        #expect(FastWalker.measure(at: root).bytes == localSize)
+        let sizes = FastWalker.directorySizes(under: root, maxDepth: 2)
+        #expect(sizes[DiskSize.realPath(root.path)] == localSize)
+        #expect(sizes[DiskSize.realPath(mountPoint.path)] == nil)
+        let latest = try #require(FastWalker.latestModificationDate(in: root, skippingNames: []))
+        #expect(abs(latest.timeIntervalSince(oldDate)) < 1, "the newer file on the mounted volume is not activity here")
+    }
+
+    private static func hdiutil(_ arguments: [String]) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return false
+        }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
 }
