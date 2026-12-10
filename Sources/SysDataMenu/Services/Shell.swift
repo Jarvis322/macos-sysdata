@@ -107,11 +107,11 @@ enum Shell {
         let deadline = timeout.map { limit in
             let item = DispatchWorkItem {
                 timedOut.withLock { $0 = true }
-                kill(pid, SIGTERM)
+                signalGroup(of: pid, SIGTERM)
                 // A program that ignores SIGTERM — a wedged daemon client —
                 // would otherwise hold `waitUntilExit` for good.
                 DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + terminationGrace) {
-                    if !exited.withLock({ $0 }) { kill(pid, SIGKILL) }
+                    if !exited.withLock({ $0 }) { signalGroup(of: pid, SIGKILL) }
                 }
             }
             let seconds = Double(limit.components.seconds) + Double(limit.components.attoseconds) / 1e18
@@ -143,13 +143,26 @@ enum Shell {
         )
     }
 
+    /// Signals the program and everything it started. `Process` makes the
+    /// program the leader of its own group; a shim that runs the real tool as
+    /// a child (a version manager's) left that child running after a timeout,
+    /// still holding the lock the retry then waited for.
+    private static func signalGroup(of pid: pid_t, _ signal: Int32) {
+        if kill(-pid, signal) != 0 { kill(pid, signal) }
+    }
+
+    /// Long enough for a password typed after a while and a large delete as
+    /// root; short enough that a dialog lost behind other windows does not
+    /// hold every later delete and the daily scan behind it for good.
+    static let privilegedTimeout: Duration = .seconds(20 * 60)
+
     /// Runs a shell snippet as root through the system authorization dialog.
     static func runPrivileged(_ script: String) async throws -> CommandResult {
         let escaped = script
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
         let source = "do shell script \"\(escaped)\" with administrator privileges"
-        return try await run("/usr/bin/osascript", ["-e", source])
+        return try await run("/usr/bin/osascript", ["-e", source], timeout: privilegedTimeout)
     }
 
     /// Finds a tool the way a login shell would, without depending on the

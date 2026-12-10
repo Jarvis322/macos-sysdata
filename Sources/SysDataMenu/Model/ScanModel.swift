@@ -1403,8 +1403,12 @@ final class ScanModel {
         }
         let before = DiskSize.freeSpace()
         do {
+            // A run nobody watches — no password allowed — gives a stuck
+            // command two minutes, not ten: the daily scan and any delete
+            // the person starts wait behind it.
             let movedToTrash = try await Reclaimer.perform(
-                action, preferTrash: toTrash, allowsAdministrator: allowsAdministrator
+                action, preferTrash: toTrash, allowsAdministrator: allowsAdministrator,
+                commandTimeout: allowsAdministrator ? .seconds(600) : .seconds(120)
             )
             recordReclaimed(affected, freeBefore: before, movedToTrash: movedToTrash)
         } catch {

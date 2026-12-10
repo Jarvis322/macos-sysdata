@@ -40,6 +40,16 @@ enum Reclaimer {
 
     /// Whether `action` cleans uv's cache, by `uv cache clean` or, when uv is
     /// not on the search path, by emptying the folder itself.
+    /// What a command stopped by its timeout reports, in place of the
+    /// nothing it printed.
+    static func stopped(after limit: Duration) -> CommandResult {
+        CommandResult(
+            status: SIGTERM,
+            output: L("It was still running after %lld minutes, so it was stopped. Another program may be holding it; try again once that one has finished.",
+                      max(Int(limit.components.seconds / 60), 1))
+        )
+    }
+
     static func touchesUVCache(_ action: ReclaimAction) -> Bool {
         let cache = uvCache.standardizedFileURL.path
         switch action {
@@ -98,11 +108,7 @@ enum Reclaimer {
             let command = ([executable] + arguments).joined(separator: " ")
             let result = try await Shell.run(executable, arguments, timeout: commandTimeout)
             if result.timedOut {
-                throw CommandError(command: command, result: CommandResult(
-                    status: SIGTERM,
-                    output: L("It was still running after %lld minutes, so it was stopped. Another program may be holding it; try again once that one has finished.",
-                              Int(commandTimeout.components.seconds / 60))
-                ))
+                throw CommandError(command: command, result: Self.stopped(after: commandTimeout))
             }
             guard result.succeeded else {
                 throw CommandError(command: command, result: result)
@@ -113,7 +119,7 @@ enum Reclaimer {
             guard allowsAdministrator else { throw NeedsAdministrator() }
             let result = try await Shell.runPrivileged(script)
             guard result.succeeded else {
-                throw CommandError(command: script, result: result)
+                throw CommandError(command: script, result: result.timedOut ? Self.stopped(after: Shell.privilegedTimeout) : result)
             }
             return false
 
@@ -164,11 +170,21 @@ enum Reclaimer {
         ) else { return true }
         if !fileManager.isWritableFile(atPath: root.path) { return true }
         for case let url as URL in walk {
+            // A locked file (Finder's Locked, `chflags uchg`) sits in a
+            // writable folder yet stops `removeItem` halfway through the tree.
+            if isLocked(url) { return true }
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             guard values?.isDirectory == true, values?.isSymbolicLink != true else { continue }
             if !fileManager.isWritableFile(atPath: url.path) { return true }
         }
         return false
+    }
+
+    private static func isLocked(_ url: URL) -> Bool {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return false }
+        let locks = UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND)
+        return info.st_flags & locks != 0
     }
 
     private static func isSymlink(_ url: URL) -> Bool {
@@ -213,7 +229,7 @@ enum Reclaimer {
         let script = "rm -rf " + needsRoot.map { Shell.shellQuote($0.path) }.joined(separator: " ")
         let result = try await Shell.runPrivileged(script)
         guard result.succeeded else {
-            throw CommandError(command: script, result: result)
+            throw CommandError(command: script, result: result.timedOut ? stopped(after: Shell.privilegedTimeout) : result)
         }
         return trashed
     }
