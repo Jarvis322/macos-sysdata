@@ -51,6 +51,27 @@ import Testing
         #expect(model.items.map(\.sizeBytes) == [500 * Self.megabyte])
         #expect(model.canShrink(grown))
     }
+
+    /// Facts are worked out off the main thread, and a Shrink can finish
+    /// while they are. Installed afterwards, they offered Shrink again on the
+    /// row just shrunk.
+    @Test func factsWorkedOutBeforeAShrinkDoNotOfferItAgain() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let isolation = DefaultsIsolation()
+        defer { isolation.restore() }
+        let item = shrinkable(folder, bytes: 200 * Self.megabyte)
+        let model = ScanModel(scansAutomatically: false, items: [item])
+        let revision = model.rowFactsRevision
+        let worked = await ScanModel.computeRowFacts(for: [item], shrunkDates: [:])
+        #expect(worked[item.id]?.canShrink == true)
+
+        await model.shrink(item)
+        try #require(model.errorMessage == nil)
+        model.mergeRowFacts(worked, computedAt: revision)
+
+        #expect(!model.canShrink(item))
+    }
 }
 
 /// Returns its items at once.

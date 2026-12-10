@@ -1216,7 +1216,7 @@ final class ScanModel {
     /// What the row needs to know about the item on disk, precomputed off the
     /// main thread during scans so SwiftUI body passes never hit the disk or
     /// repeat Calendar day-count math on every redraw.
-    private struct RowFacts: Sendable {
+    struct RowFacts: Sendable {
         let canExpand: Bool
         let canShrink: Bool
         let idleDays: Int?
@@ -1251,18 +1251,32 @@ final class ScanModel {
     /// from 10 MB to 500 MB went on saying it could not be shrunk.
     private func show(_ results: [StorageItem], replacingFacts: Bool) async {
         let candidates = replacingFacts ? results : results.filter { rowFacts[$0.id] == nil }
+        let revision = rowFactsRevision
         let computed = await Self.computeRowFacts(for: candidates, shrunkDates: _shrunkDates)
         if replacingFacts {
-            rowFacts = computed
+            // Worked out before a Shrink that finished meanwhile: the rows
+            // ask again instead.
+            rowFacts = revision == rowFactsRevision ? computed : [:]
             rowFactsRevision += 1
         } else {
-            rowFacts.merge(computed) { existing, _ in existing }
+            mergeRowFacts(computed, computedAt: revision)
         }
         // Read after the wait: a delete may have finished during it.
         items = results.filter { !deletedDuringScan.contains($0.id) }
     }
 
-    private nonisolated static func computeRowFacts(
+    /// Adds facts worked out off the main thread from `revision`'s state.
+    ///
+    /// A Shrink that finished while they were worked out has forgotten the
+    /// facts and bumped the revision; these were worked out from the shrink
+    /// dates before it, and installing them offered Shrink again on the row
+    /// just shrunk. Facts already present were worked out later and win.
+    func mergeRowFacts(_ computed: [String: RowFacts], computedAt revision: Int) {
+        guard revision == rowFactsRevision else { return }
+        rowFacts.merge(computed) { existing, _ in existing }
+    }
+
+    nonisolated static func computeRowFacts(
         for items: [StorageItem], shrunkDates: [String: Date]
     ) async -> [String: RowFacts] {
         guard !items.isEmpty else { return [:] }
