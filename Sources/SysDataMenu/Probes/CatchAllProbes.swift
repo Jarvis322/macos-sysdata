@@ -43,7 +43,9 @@ struct DeveloperToolProbe: StorageProbe {
         Known(".sdkman/candidates", "SDKMAN toolchains", "`sdk install` again.", .review),
         Known("miniconda3", "Miniconda", "Conda environments and packages.", .review),
         Known("anaconda3", "Anaconda", "Conda environments and packages.", .review),
-        Known(".conda/pkgs", "Conda package cache", "Downloaded packages.", .safe, tool: ("conda", ["clean", "--all", "-y"])),
+        // `conda clean --all` works on every package cache conda knows, so it can
+        // free more than this one folder; it keeps packages environments use.
+        Known(".conda/pkgs", "Conda package cache", "Downloaded packages. conda clean --all also clears unused packages from conda's other package caches.", .safe, tool: ("conda", ["clean", "--all", "-y"])),
         Known(".m2/repository", "Maven repository", "Downloaded jars. Re-fetched on the next build.", .safe),
         // Only the cache: the rest of ~/.ivy2 holds `sbt publishLocal`
         // artifacts that exist nowhere else, and the credentials file sbt's
