@@ -242,6 +242,18 @@ final class ScanModel {
     /// model of their own and must not overwrite what the widget shows.
     @ObservationIgnored private let scansAutomatically: Bool
 
+    /// Where a scan's findings come from. Only tests replace it, so a scan can
+    /// be driven with fixed results at chosen moments instead of walking the
+    /// disk of whichever machine they run on.
+    struct ScanSources: Sendable {
+        var probes: [any StorageProbe]
+        var catchAll: @Sendable (_ claimed: [URL]) -> any StorageProbe
+
+        static let machine = ScanSources(probes: ProbeRegistry.all) { LargeFolderProbe(claimed: $0) }
+    }
+
+    @ObservationIgnored var scanSources = ScanSources.machine
+
     private static let hiddenKey = "hiddenItemIDs"
     private static let shrunkKey = "shrunkItemDates"
     private static let sortKey = "sortOrder"
@@ -848,9 +860,11 @@ final class ScanModel {
         guard !isScanning else { return }
         let keepsList = quietly && hasScanned
         isScanning = true
-        // The previous scan's sizes and folders are about to be replaced.
-        forgetRowFacts()
         if !keepsList {
+            // The previous scan's sizes and folders are about to be replaced.
+            // A list kept on screen keeps them: its rows still show the old
+            // items until `show` swaps in the new ones with their own facts.
+            forgetRowFacts()
             errorMessage = nil
             selectedIDs = []
             filterText = ""
@@ -869,7 +883,7 @@ final class ScanModel {
             phase = ""
         }
 
-        let probes = ProbeRegistry.all
+        let probes = scanSources.probes
         probesFinished = 0
         probesTotal = probes.count
         if !keepsList { items = [] }
@@ -895,9 +909,7 @@ final class ScanModel {
                     if !keepsList {
                         let now = Date()
                         if now.timeIntervalSince(lastListPublish) >= 0.3 {
-                            let visible = results.filter { !deletedDuringScan.contains($0.id) }
-                            await warmRowFacts(for: visible)
-                            items = visible
+                            await show(results, replacingFacts: false)
                             lastListPublish = now
                         }
                     }
@@ -907,9 +919,7 @@ final class ScanModel {
             }
             // Whatever arrived after the last publish, before the catch-all runs.
             if !keepsList {
-                let visible = results.filter { !deletedDuringScan.contains($0.id) }
-                await warmRowFacts(for: visible)
-                items = visible
+                await show(results, replacingFacts: false)
             }
 
             freeBytes = DiskSize.freeSpace()
@@ -921,11 +931,8 @@ final class ScanModel {
             phase = L("Looking for anything else over 500 MB…")
             results = ProbeRegistry.withoutOverlaps(results)
             let claimed = results.flatMap(\.claimedURLs)
-            let found = (results + (await LargeFolderProbe(claimed: claimed).probe()))
-                .filter { !deletedDuringScan.contains($0.id) }
-            await warmRowFacts(for: found)
-            items = found
-            let activeIDs = Set(found.map(\.id))
+            await show(results + (await scanSources.catchAll(claimed).probe()), replacingFacts: true)
+            let activeIDs = Set(items.map(\.id))
             rowStates = rowStates.filter { activeIDs.contains($0.key) }
             if keepsList {
                 // Only what still exists stays selected.
@@ -1236,22 +1243,38 @@ final class ScanModel {
         return facts
     }
 
-    private func warmRowFacts(for candidates: [StorageItem]) async {
-        let missing = candidates.filter { rowFacts[$0.id] == nil }
-        guard !missing.isEmpty else { return }
-        let shrunkSnapshot = _shrunkDates
-        let computed = await Task.detached(priority: .userInitiated) {
+    /// Puts a scan's results on the list with their facts worked out first.
+    ///
+    /// While results stream in, only rows new to the list need facts. The
+    /// final swap replaces them all: a quiet scan keeps the old list on
+    /// screen, its rows keep asking about the old items, and a row that grew
+    /// from 10 MB to 500 MB went on saying it could not be shrunk.
+    private func show(_ results: [StorageItem], replacingFacts: Bool) async {
+        let candidates = replacingFacts ? results : results.filter { rowFacts[$0.id] == nil }
+        let computed = await Self.computeRowFacts(for: candidates, shrunkDates: _shrunkDates)
+        if replacingFacts {
+            rowFacts = computed
+            rowFactsRevision += 1
+        } else {
+            rowFacts.merge(computed) { existing, _ in existing }
+        }
+        // Read after the wait: a delete may have finished during it.
+        items = results.filter { !deletedDuringScan.contains($0.id) }
+    }
+
+    private nonisolated static func computeRowFacts(
+        for items: [StorageItem], shrunkDates: [String: Date]
+    ) async -> [String: RowFacts] {
+        guard !items.isEmpty else { return [:] }
+        return await Task.detached(priority: .userInitiated) {
             let now = Date.now
             var result: [String: RowFacts] = [:]
-            result.reserveCapacity(missing.count)
-            for item in missing {
-                result[item.id] = Self.computeFacts(for: item, shrunkDates: shrunkSnapshot, now: now)
+            result.reserveCapacity(items.count)
+            for item in items {
+                result[item.id] = computeFacts(for: item, shrunkDates: shrunkDates, now: now)
             }
             return result
         }.value
-        for (id, value) in computed {
-            rowFacts[id] = value
-        }
     }
 
     /// The disk changes between scans, and a scan replaces `items`; this is

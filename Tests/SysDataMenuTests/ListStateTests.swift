@@ -1,0 +1,128 @@
+import Foundation
+import Testing
+@testable import SysDataMenu
+
+/// What a row says about its item, and what the selection holds, must follow
+/// the items through rescans, shrinks and deletes rather than outlive them.
+@MainActor
+@Suite(.serialized) struct ListStateTests {
+    private static let megabyte: Int64 = 1_048_576
+
+    /// A folder Shrink can compress, so it is offered and actually saves.
+    private func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appending(path: "sysdata-list-state-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let text = String(repeating: "module.exports = function compressible() { return 42 }\n", count: 40_000)
+        try Data(text.utf8).write(to: url.appending(path: "a.js"))
+        return url
+    }
+
+    /// Offered for Shrink however recently it changed, and with a unique id
+    /// so the dates earlier shrinks recorded do not hide its button.
+    private func shrinkable(
+        _ folder: URL, id: String = "xcode-app-\(UUID().uuidString)", bytes: Int64
+    ) -> StorageItem {
+        StorageItem(
+            id: id, category: .xcode, name: "Old Xcode", detail: "detail",
+            sizeBytes: bytes, safety: .review, action: .removePaths([folder]), revealURL: folder
+        )
+    }
+
+    @Test func aQuietRescanAnswersForTheNewSizes() async throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let isolation = DefaultsIsolation()
+        defer { isolation.restore() }
+        let small = shrinkable(folder, bytes: 10 * Self.megabyte)
+        let grown = shrinkable(folder, id: small.id, bytes: 500 * Self.megabyte)
+        let model = ScanModel(scansAutomatically: false, items: [small])
+        let gate = ScanGate()
+        model.scanSources = .init(probes: [FixedProbe(items: [grown])]) { _ in gate.probe() }
+        #expect(!model.canShrink(small))
+
+        let scan = Task { await model.scan(quietly: true) }
+        await gate.waitUntilReached()
+        // The list still shows the old row, which keeps asking about it.
+        #expect(!model.canShrink(small))
+        gate.release()
+        await scan.value
+
+        #expect(model.items.map(\.sizeBytes) == [500 * Self.megabyte])
+        #expect(model.canShrink(grown))
+    }
+}
+
+/// Returns its items at once.
+private struct FixedProbe: StorageProbe {
+    let items: [StorageItem]
+    func probe() async -> [StorageItem] { items }
+}
+
+/// Holds a scan's catch-all pass until the test lets it go, so the test can
+/// act while the scan is still running, at a known point in it.
+private final class ScanGate: Sendable {
+    private let reached: AsyncStream<Void>
+    private let reachedContinuation: AsyncStream<Void>.Continuation
+    private let released: AsyncStream<Void>
+    private let releaseContinuation: AsyncStream<Void>.Continuation
+
+    init() {
+        (reached, reachedContinuation) = AsyncStream.makeStream()
+        (released, releaseContinuation) = AsyncStream.makeStream()
+    }
+
+    func probe(returning items: [StorageItem] = []) -> any StorageProbe {
+        GatedProbe(gate: self, items: items)
+    }
+
+    func waitUntilReached() async {
+        for await _ in reached { break }
+    }
+
+    func release() {
+        releaseContinuation.yield()
+    }
+
+    fileprivate func arrive() async {
+        reachedContinuation.yield()
+        for await _ in released { break }
+    }
+
+    private struct GatedProbe: StorageProbe {
+        let gate: ScanGate
+        let items: [StorageItem]
+
+        func probe() async -> [StorageItem] {
+            await gate.arrive()
+            return items
+        }
+    }
+}
+
+/// Keeps the scans and deletes these tests run out of the history file,
+/// which is the app's own, and leaves the defaults they touch as found.
+private struct DefaultsIsolation {
+    private static let keys = [ScanHistory.enabledKey, "shrunkItemDates"]
+    private let saved: [String: Any]
+
+    init() {
+        let defaults = UserDefaults.standard
+        saved = Dictionary(uniqueKeysWithValues: Self.keys.compactMap { key in
+            defaults.object(forKey: key).map { (key, $0) }
+        })
+        // Written directly rather than through the model's setting, which
+        // deletes the history file when it is switched off.
+        defaults.set(false, forKey: ScanHistory.enabledKey)
+    }
+
+    func restore() {
+        for key in Self.keys {
+            if let value = saved[key] {
+                UserDefaults.standard.set(value, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+    }
+}
