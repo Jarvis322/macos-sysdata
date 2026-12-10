@@ -141,6 +141,36 @@ import Testing
         #expect(model.items.isEmpty)
         #expect(model.selectedIDs.isEmpty)
     }
+
+    private func row(_ item: StorageItem) -> ItemRow {
+        ItemRow(
+            item: item, idleDays: nil, canExpand: false, compactBadge: false, change: nil,
+            isBusy: false, isSelected: false, onToggle: { _ in }, onDelete: {}, onHide: {},
+            canShrink: false
+        )
+    }
+
+    /// A row compared equal is not rebuilt, and its buttons keep running
+    /// closures that captured the old item: Delete, Reveal and Shrink then
+    /// acted on the old paths.
+    @Test func aRowIsRebuiltWhenWhatItsButtonsActOnChanges() {
+        let old = URL(fileURLWithPath: "/tmp/sysdata-old")
+        let new = URL(fileURLWithPath: "/tmp/sysdata-new")
+        func item(action: URL = old, reveal: URL = old, builtAt: Date? = nil, hiddenWith: String? = nil) -> StorageItem {
+            StorageItem(
+                id: "row", category: .projects, name: "row", detail: "detail", sizeBytes: 10,
+                safety: .safe, action: .removePaths([action]), revealURL: reveal,
+                builtAt: builtAt, hiddenWith: hiddenWith
+            )
+        }
+        let base = item()
+
+        #expect(row(base) == row(item()))
+        #expect(row(base) != row(item(action: new)))
+        #expect(row(base) != row(item(reveal: new)))
+        #expect(row(base) != row(item(builtAt: .now)))
+        #expect(row(base) != row(item(hiddenWith: "parent")))
+    }
 }
 
 /// Returns its items at once.

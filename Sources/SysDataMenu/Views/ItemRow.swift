@@ -28,12 +28,9 @@ struct ItemRow: View, Equatable {
     var onShrink: (() -> Void)?
 
     nonisolated static func == (lhs: ItemRow, rhs: ItemRow) -> Bool {
-        lhs.item.id == rhs.item.id
-            && lhs.item.name == rhs.item.name
-            && lhs.item.detail == rhs.item.detail
-            && lhs.item.sizeBytes == rhs.item.sizeBytes
-            && lhs.item.safety == rhs.item.safety
-            && lhs.item.action.isManual == rhs.item.action.isManual
+        // The whole item: the action closures capture it, so a row kept
+        // for an item with new paths would act on the old ones.
+        lhs.item == rhs.item
             && lhs.idleDays == rhs.idleDays
             && lhs.canExpand == rhs.canExpand
             && lhs.canShrink == rhs.canShrink

@@ -1119,18 +1119,11 @@ private struct CategoryCardView: View, Equatable {
               lhs.usesCompactBadges == rhs.usesCompactBadges,
               lhs.historyRevision == rhs.historyRevision,
               lhs.rowFactsRevision == rhs.rowFactsRevision,
-              lhs.state === rhs.state,
-              lhs.items.count == rhs.items.count
+              lhs.state === rhs.state
         else { return false }
-        return zip(lhs.items, rhs.items).allSatisfy { a, b in
-            a.id == b.id
-                && a.name == b.name
-                && a.detail == b.detail
-                && a.sizeBytes == b.sizeBytes
-                && a.safety == b.safety
-                && a.action.isManual == b.action.isManual
-                && a.lastModified == b.lastModified
-        }
+        // Whole items, for the same reason as `ItemRow`: the rows' closures
+        // capture them.
+        return lhs.items == rhs.items
     }
 
     var body: some View {
