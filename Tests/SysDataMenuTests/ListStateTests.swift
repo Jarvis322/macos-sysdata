@@ -196,6 +196,34 @@ import Testing
 
         #expect(model.items.map(\.sizeBytes) == [shrunk])
     }
+
+    /// The header counts idle projects by the row facts, worked out at the
+    /// last scan; the button ticked them by their live age. In a window left
+    /// open for days the two drifted apart, and it ticked rows it had not
+    /// counted.
+    @Test func idleProjectsAreTickedByTheAgeTheHeaderCounts() {
+        func build(_ id: String, idleFor days: Double) -> StorageItem {
+            StorageItem(
+                id: id, category: .projects, name: id, detail: "detail", sizeBytes: 10,
+                safety: .safe, action: .removePaths([URL(fileURLWithPath: "/tmp/\(id)")]),
+                lastModified: Date.now.addingTimeInterval(-days * 86_400)
+            )
+        }
+        let crossedSinceTheScan = build("crossed", idleFor: 90)
+        let idle = build("idle", idleFor: 90)
+        let model = ScanModel(scansAutomatically: false, items: [crossedSinceTheScan, idle])
+        model.selectedIDs = []
+        // Its facts as the last scan worked them out, when it was younger.
+        _ = model.idleDays(for: build("crossed", idleFor: 50))
+        let counted = model.listedItems.filter {
+            (model.idleDays(for: $0) ?? 0) >= ScanModel.idleProjectDays
+        }
+
+        model.selectIdleProjects()
+
+        #expect(counted.map(\.id) == ["idle"])
+        #expect(model.selectedIDs == ["idle"])
+    }
 }
 
 /// Returns its items at once.

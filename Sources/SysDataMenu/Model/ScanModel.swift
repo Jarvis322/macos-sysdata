@@ -709,8 +709,11 @@ final class ScanModel {
         return all.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 
+    /// Aged by the row facts, the same answer the header's count and the
+    /// rows' badges give. The live age moves on in a window left open for
+    /// days, and the button then ticked rows its own count left out.
     var idleProjectItems: [StorageItem] {
-        listedItems.filter { $0.category == .projects && ($0.idleDays ?? 0) >= Self.idleProjectDays }
+        listedItems.filter { $0.category == .projects && (idleDays(for: $0) ?? 0) >= Self.idleProjectDays }
     }
 
     /// Ticks the idle projects' build folders, or unticks them when they

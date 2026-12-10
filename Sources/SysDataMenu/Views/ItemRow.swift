@@ -330,7 +330,7 @@ struct ItemRow: View, Equatable {
             .background(Color.accentColor.opacity(0.18), in: Capsule())
             .foregroundStyle(Color.accentColor)
             .fixedSize()
-            .help(L("Nobody has changed this project's own files in %lld days.", item.idleDays ?? 0))
+            .help(L("Nobody has changed this project's own files in %lld days.", idleDays ?? 0))
     }
 
     private var badgeColor: Color {
