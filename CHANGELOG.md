@@ -5,6 +5,18 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.15.3 — 2026-12-10
+
+- **A delete waiting its turn shows as busy.** One started while another
+  was running looked like nothing happened and could be pressed again.
+- **Gradle caches wait for Gradle.** While a Gradle daemon runs, its
+  caches are left alone, at scan time and again just before deleting:
+  emptied under a daemon, the next build failed.
+- **The weekly clean no longer holds up the daily scan** when it has to
+  wait behind another delete.
+- The Conda row says that `conda clean --all` also clears conda's other
+  package caches.
+
 ## v1.15.2 — 2026-12-10
 
 A pass over everything that could hang, delete the wrong thing or show a
