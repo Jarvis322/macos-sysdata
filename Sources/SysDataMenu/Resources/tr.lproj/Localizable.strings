@@ -182,6 +182,7 @@
 "Over time" = "Zaman içinde";
 "Package managers" = "Paket yöneticileri";
 "Plan to free %@" = "%@ yer açma planı";
+"Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "uvx ile başlatılan programlar çalışıyor ve bu önbelleği kullanıyor, bu yüzden dokunulmadı. Onları kapatıp yeniden dene.";
 "Project build folders" = "Proje derleme klasörleri";
 "Project deleted" = "Proje silinmiş";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "Temizlenebilir alan, macOS'in gerekirse geri verebileceğini tahmin ettiği yerdir: önbellekler ve yerel anlık görüntüler. Bu bir tahmindir, güvenebileceğin bir alan değil — kendiliğinden değişir ve dosya yazmak onu harcamaz. Aşağıdaki öğeler gerçekten boşaltabileceklerin.";

@@ -182,6 +182,7 @@
 "Over time" = "A lo largo del tiempo";
 "Package managers" = "Gestores de paquetes";
 "Plan to free %@" = "Plan para liberar %@";
+"Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "Hay programas iniciados con uvx en ejecución que usan esta caché, así que no se tocó. Ciérralos y vuelve a intentarlo.";
 "Project build folders" = "Carpetas de compilación de proyectos";
 "Project deleted" = "Proyecto eliminado";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "Purgable es lo que macOS calcula que podría liberar si fuera necesario: cachés e instantáneas locales. Es una estimación, no espacio con el que puedas contar: cambia por sí sola, y escribir un archivo no la reduce. Los elementos de abajo son los que realmente puedes liberar.";

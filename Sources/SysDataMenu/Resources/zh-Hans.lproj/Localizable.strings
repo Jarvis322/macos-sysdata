@@ -182,6 +182,7 @@
 "Over time" = "随时间变化";
 "Package managers" = "软件包管理器";
 "Plan to free %@" = "腾出 %@ 的方案";
+"Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "通过 uvx 启动的程序正在运行并使用此缓存，因此未做更改。请先退出这些程序，然后重试。";
 "Project build folders" = "项目构建文件夹";
 "Project deleted" = "项目已删除";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "可清除空间是 macOS 估计在必要时可释放的空间，包括缓存和本地快照。这只是估计值，不能当作确定可用的空间；它会自行变化，写入文件也不会直接消耗这部分空间。下方列出的项目才是你可以实际清理以释放空间的内容。";

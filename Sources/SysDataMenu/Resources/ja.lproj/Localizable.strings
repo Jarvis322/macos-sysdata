@@ -182,6 +182,7 @@
 "Over time" = "推移";
 "Package managers" = "パッケージマネージャ";
 "Plan to free %@" = "%@ を確保するプラン";
+"Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "uvx で起動したプログラムが実行中でこのキャッシュを使用しているため、変更しませんでした。それらを終了してから、もう一度お試しください。";
 "Project build folders" = "プロジェクトのビルドフォルダ";
 "Project deleted" = "プロジェクト削除済み";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "パージ可能とは、必要になればmacOSが解放できると見積もっている容量です——キャッシュやローカルスナップショットなど。これは見積もりであり、当てにできる空き容量ではありません。ひとりでに変動し、ファイルを書き込んでも消費されません。下の項目こそ、実際に解放できるものです。";

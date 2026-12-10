@@ -14323,6 +14323,58 @@
           }
         }
       }
+    },
+    "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "uvx ile başlatılan programlar çalışıyor ve bu önbelleği kullanıyor, bu yüzden dokunulmadı. Onları kapatıp yeniden dene."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit uvx gestartete Programme laufen und nutzen diesen Cache, daher wurde er nicht angerührt. Beende sie und versuche es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des programmes lancés avec uvx sont en cours d’exécution et utilisent ce cache : il n’a pas été touché. Quittez-les, puis réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay programas iniciados con uvx en ejecución que usan esta caché, así que no se tocó. Ciérralos y vuelve a intentarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "uvx で起動したプログラムが実行中でこのキャッシュを使用しているため、変更しませんでした。それらを終了してから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "uvx로 시작한 프로그램이 실행 중이며 이 캐시를 사용하고 있어 건드리지 않았습니다. 해당 프로그램을 종료한 후 다시 시도하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запущены программы, открытые через uvx, и они используют этот кэш, поэтому он не тронут. Закройте их и повторите попытку."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 uvx 启动的程序正在运行并使用此缓存，因此未做更改。请先退出这些程序，然后重试。"
+          }
+        }
+      }
     }
   }
 }

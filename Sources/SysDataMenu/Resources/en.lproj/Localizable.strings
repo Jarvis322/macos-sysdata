@@ -182,6 +182,7 @@
 "Over time" = "Over time";
 "Package managers" = "Package managers";
 "Plan to free %@" = "Plan to free %@";
+"Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again.";
 "Project build folders" = "Project build folders";
 "Project deleted" = "Project deleted";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free.";
