@@ -21,13 +21,57 @@ enum DiskSize {
     }
 
     /// Counts the entries a walk has read, so a walk that has stopped reading
-    /// can be told apart from one that is merely long.
+    /// can be told apart from one that is merely long, and records whether
+    /// the watchdog has given up on it.
     final class WalkProgress: Sendable {
         private let entries = OSAllocatedUnfairLock(initialState: 0)
+        private let helpers = OSAllocatedUnfairLock(initialState: HelperLedger())
+
+        private struct HelperLedger: Sendable {
+            var abandoned = false
+            var held = 0
+        }
 
         func advance() { entries.withLock { $0 += 1 } }
         func advance(by count: Int) { entries.withLock { $0 += count } }
         var count: Int { entries.withLock { $0 } }
+
+        /// Once set, the walk stops reading, spawns no helpers and stores
+        /// nothing in `ScanCache`: its totals are missing whatever the
+        /// stuck read never returned.
+        var isAbandoned: Bool { helpers.withLock { $0.abandoned } }
+
+        /// Records a helper slot `take` grants, unless the walk was abandoned.
+        /// Both happen under the ledger's lock so `markAbandoned` cannot miss
+        /// a slot taken while it runs.
+        func recordHelper(_ take: @Sendable () -> Bool) -> Bool {
+            helpers.withLock { ledger in
+                guard !ledger.abandoned, take() else { return false }
+                ledger.held += 1
+                return true
+            }
+        }
+
+        /// Whether a released slot still has to go back to the budget; not
+        /// once `markAbandoned` has handed it back.
+        func forgetHelper() -> Bool {
+            helpers.withLock { ledger in
+                guard !ledger.abandoned else { return false }
+                ledger.held -= 1
+                return true
+            }
+        }
+
+        /// Marks the walk abandoned and returns how many slots it held.
+        func markAbandoned() -> Int {
+            helpers.withLock { ledger in
+                defer {
+                    ledger.abandoned = true
+                    ledger.held = 0
+                }
+                return ledger.abandoned ? 0 : ledger.held
+            }
+        }
     }
 
     /// How many walks read the disk at once. The concurrency pool used to
@@ -108,6 +152,7 @@ enum DiskSize {
                     let count = progress.count
                     if count == lastCount { quietFor += checkEvery } else { lastCount = count; quietFor = .zero }
                     if quietFor >= stallLimit {
+                        FastWalker.helpers.abandon(progress)
                         finish(nil)
                         return
                     }
@@ -164,7 +209,7 @@ enum DiskSize {
                 return cached
             }
             let sizes = FastWalker.directorySizes(under: root, maxDepth: maxDepth, skipping: skipping, progress: progress)
-            if isOnBootVolume(root) {
+            if isOnBootVolume(root), progress?.isAbandoned != true {
                 ScanCache.shared.storeDirectorySizes(sizes, forRealPath: rootReal, maxDepth: maxDepth, skipping: skipping)
             }
             return sizes

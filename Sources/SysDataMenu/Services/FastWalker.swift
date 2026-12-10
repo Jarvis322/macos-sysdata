@@ -33,18 +33,46 @@ enum FastWalker {
         qos: .userInitiated,
         attributes: .concurrent
     )
-    private static let activeHelpers = OSAllocatedUnfairLock(initialState: 0)
+    static let helpers = HelperBudget(capacity: maxHelpers)
 
-    private static func tryAcquireHelper() -> Bool {
-        activeHelpers.withLock { active in
-            guard active < maxHelpers else { return false }
-            active += 1
-            return true
+    /// The process-wide count of helper threads walks may run on. Slots are
+    /// recorded against the walk that took them, so when the watchdog gives
+    /// up on a walk stuck in the kernel its slots return to the budget at
+    /// once instead of leaving every later scan single-threaded.
+    final class HelperBudget: Sendable {
+        let capacity: Int
+        private let active = OSAllocatedUnfairLock(initialState: 0)
+
+        init(capacity: Int) {
+            self.capacity = capacity
         }
-    }
 
-    private static func releaseHelper() {
-        activeHelpers.withLock { $0 -= 1 }
+        func tryAcquire(for walk: DiskSize.WalkProgress?) -> Bool {
+            guard let walk else { return take() }
+            return walk.recordHelper { self.take() }
+        }
+
+        func release(for walk: DiskSize.WalkProgress?) {
+            // An abandoned walk's slots were already handed back.
+            if let walk, !walk.forgetHelper() { return }
+            active.withLock { $0 -= 1 }
+        }
+
+        /// Stops `walk` from taking more slots and hands back the ones it holds.
+        func abandon(_ walk: DiskSize.WalkProgress) {
+            let held = walk.markAbandoned()
+            if held > 0 {
+                active.withLock { $0 -= held }
+            }
+        }
+
+        private func take() -> Bool {
+            active.withLock { active in
+                guard active < capacity else { return false }
+                active += 1
+                return true
+            }
+        }
     }
 
     /// Tracks ownership of one helper-pool slot so a helper can release its
@@ -52,11 +80,12 @@ enum FastWalker {
     /// ever double-releasing in `defer`.
     private struct HelperSlot {
         var held: Bool
+        let walk: DiskSize.WalkProgress?
 
         mutating func releaseIfHeld() {
             if held {
                 held = false
-                FastWalker.releaseHelper()
+                FastWalker.helpers.release(for: walk)
             }
         }
     }
@@ -288,7 +317,7 @@ enum FastWalker {
         // Only a total whose hard links all stay inside the folder can stand
         // in for walking it again: a parent walked later would otherwise count
         // a link that leads outside once here and once where it leads (#31).
-        if cacheSubtrees, result.isSelfContainedForCache {
+        if cacheSubtrees, result.isSelfContainedForCache, progress?.isAbandoned != true {
             ScanCache.shared.storeMeasurement(result.measurement, forRealPath: realRoot)
         }
         return result.measurement
@@ -391,7 +420,7 @@ enum FastWalker {
 
         var bulkBuf = borrowBuffer()
         defer { returnBuffer(bulkBuf) }
-        var noSlot = HelperSlot(held: false)
+        var noSlot = HelperSlot(held: false, walk: progress)
 
         return measureSubtree(
             pathBuf: &pathBuf,
@@ -422,6 +451,9 @@ enum FastWalker {
         progress: DiskSize.WalkProgress?,
         helperSlot: inout HelperSlot
     ) -> MeasureAccum {
+        // A walk the watchdog gave up on is incomplete; finish it quickly.
+        if progress?.isAbandoned == true { return MeasureAccum() }
+
         // For shallow subtrees (depths 1..subtreeCacheMaxDepth), check ScanCache first.
         var cachedPathKey: String?
         if cacheSubtrees && depth >= 1 && depth <= subtreeCacheMaxDepth {
@@ -493,7 +525,7 @@ enum FastWalker {
                 while children.bytes[end] != 0 { end += 1 }
                 let nameLen = end - start
 
-                if children.count - idx > 1 && tryAcquireHelper() {
+                if children.count - idx > 1 && helpers.tryAcquire(for: progress) {
                     spawnedHelpers = true
                     var childPath = [UInt8]()
                     childPath.reserveCapacity(baseLen + (needsSlash ? 1 : 0) + nameLen + 1)
@@ -505,7 +537,7 @@ enum FastWalker {
 
                     group.enter()
                     helperPool.async {
-                        var childSlot = HelperSlot(held: true)
+                        var childSlot = HelperSlot(held: true, walk: progress)
                         defer {
                             childSlot.releaseIfHeld()
                             group.leave()
@@ -608,6 +640,7 @@ enum FastWalker {
         // skip them even if a sibling subtree changes.
         if let key = cachedPathKey,
            local.isSelfContainedForCache,
+           progress?.isAbandoned != true,
            shouldCacheSubtree(depth: depth, entries: local.entries, bytes: local.bytes) {
             ScanCache.shared.storeMeasurement(local.measurement, forRealPath: key)
         }
@@ -628,6 +661,7 @@ enum FastWalker {
         sharedAccum: OSAllocatedUnfairLock<MeasureAccum>,
         spawnedHelpers: inout Bool
     ) {
+        if progress?.isAbandoned == true { return }
         let fd = pathBuf.withUnsafeBufferPointer { buf -> Int32 in
             buf.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buf.count) { cStr in
                 open(cStr, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -676,7 +710,7 @@ enum FastWalker {
             while children.bytes[end] != 0 { end += 1 }
             let nameLen = end - start
 
-            if children.count - idx > 1 && tryAcquireHelper() {
+            if children.count - idx > 1 && helpers.tryAcquire(for: progress) {
                 spawnedHelpers = true
                 var childPath = [UInt8]()
                 childPath.reserveCapacity(baseLen + (needsSlash ? 1 : 0) + nameLen + 1)
@@ -689,7 +723,7 @@ enum FastWalker {
                 group.enter()
                 helperPool.async {
                     defer {
-                        releaseHelper()
+                        helpers.release(for: progress)
                         group.leave()
                     }
                     var hp = frozenPath
@@ -1008,7 +1042,7 @@ enum FastWalker {
 
         let hardLinks = HardLinkSet()
         let results = OSAllocatedUnfairLock<[String: Int64]>(initialState: [:])
-        var noSlot = HelperSlot(held: false)
+        var noSlot = HelperSlot(held: false, walk: progress)
 
         let rootTotal = walkDirectorySizes(
             dirPath: rootPath,
@@ -1046,6 +1080,7 @@ enum FastWalker {
         results: OSAllocatedUnfairLock<[String: Int64]>,
         helperSlot: inout HelperSlot
     ) -> Int64 {
+        if progress?.isAbandoned == true { return 0 }
         let fd = dirPath.withCString { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
         guard fd >= 0 else { return 0 }
         if !isOnDevice(fd, rootDev) && !isSameVolume(dirPath, rootVolumeID: rootVolumeID) {
@@ -1125,7 +1160,7 @@ enum FastWalker {
                         progress: progress,
                         helperSlot: &slot
                     )
-                    if cacheSubtrees && accum.isSelfContainedForCache
+                    if cacheSubtrees && accum.isSelfContainedForCache && progress?.isAbandoned != true
                         && shouldCacheSubtree(depth: nextDepth, entries: accum.entries, bytes: accum.bytes) {
                         ScanCache.shared.storeMeasurement(accum.measurement, forRealPath: childPath)
                     }
@@ -1155,11 +1190,11 @@ enum FastWalker {
                 }
             }
 
-            if validChildren.count - idx > 1 && tryAcquireHelper() {
+            if validChildren.count - idx > 1 && helpers.tryAcquire(for: progress) {
                 spawnedHelpers = true
                 localGroup.enter()
                 helperPool.async {
-                    var childSlot = HelperSlot(held: true)
+                    var childSlot = HelperSlot(held: true, walk: progress)
                     defer {
                         childSlot.releaseIfHeld()
                         localGroup.leave()
@@ -1236,6 +1271,7 @@ enum FastWalker {
         sharedSum: OSAllocatedUnfairLock<MeasureAccum>,
         spawnedHelpers: inout Bool
     ) {
+        if progress?.isAbandoned == true { return }
         let fd = pathBuf.withUnsafeBufferPointer { buf -> Int32 in
             buf.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buf.count) {
                 open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -1283,7 +1319,7 @@ enum FastWalker {
             var end = start
             while children.bytes[end] != 0 { end += 1 }
 
-            if children.count - idx > 1 && tryAcquireHelper() {
+            if children.count - idx > 1 && helpers.tryAcquire(for: progress) {
                 spawnedHelpers = true
                 var childPath = [UInt8]()
                 childPath.reserveCapacity(baseLen + (needsSlash ? 1 : 0) + (end - start) + 1)
@@ -1296,7 +1332,7 @@ enum FastWalker {
                 group.enter()
                 helperPool.async {
                     defer {
-                        releaseHelper()
+                        helpers.release(for: progress)
                         group.leave()
                     }
                     var hp = frozenPath
