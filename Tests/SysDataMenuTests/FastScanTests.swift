@@ -254,4 +254,30 @@ import Testing
         }
         #expect(parent.bytes == sharedSize)
     }
+
+    /// `ATTR_FILE_ALLOCSIZE` already covers every fork of a file, so adding
+    /// the resource fork's allocation on top counted it twice.
+    @Test func resourceForkIsCountedOnce() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: "sysdata-rsrc-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        let file = root.appending(path: "forked.bin")
+        try Data(repeating: 0x2A, count: 1_000).write(to: file)
+        let fork = [UInt8](repeating: 0x5A, count: 100_000)
+        let rc = fork.withUnsafeBytes { raw in
+            setxattr(file.path, "com.apple.ResourceFork", raw.baseAddress, raw.count, 0, 0)
+        }
+        try #require(rc == 0)
+
+        var st = stat()
+        try #require(lstat(file.path, &st) == 0)
+        let onDisk = Int64(st.st_blocks) * 512
+        #expect(onDisk > 100_000, "the fork is allocated to the file")
+
+        #expect(FastWalker.measure(at: file).bytes == onDisk)
+        #expect(FastWalker.measure(at: root).bytes == onDisk)
+        let sizes = FastWalker.directorySizes(under: root, maxDepth: 1)
+        #expect(sizes[DiskSize.realPath(root.path)] == onDisk)
+    }
 }

@@ -6,9 +6,10 @@ import os
 ///
 /// Key optimizations:
 /// - Fetches `ATTR_CMN_OBJTYPE`, `ATTR_CMN_DEVID`, `ATTR_CMN_MODTIME`,
-///   `ATTR_CMN_FILEID`, `ATTR_FILE_LINKCOUNT`, `ATTR_FILE_ALLOCSIZE`, and
-///   `ATTR_FILE_RSRCALLOCSIZE` in 64 KB bulk kernel batches with zero
-///   Foundation/ObjC allocations per file.
+///   `ATTR_CMN_FILEID`, `ATTR_FILE_LINKCOUNT` and `ATTR_FILE_ALLOCSIZE` in
+///   64 KB bulk kernel batches with zero Foundation/ObjC allocations per file.
+///   `ATTR_FILE_ALLOCSIZE` already covers every fork, so the resource fork is
+///   never added on top of it.
 /// - Stays on the starting volume (`dev == rootDev`), preventing walks from
 ///   descending into mounted DMGs or cryptex images (such as
 ///   `/private/var/run/com.apple.security.cryptexd/mnt/*`).
@@ -118,7 +119,6 @@ enum FastWalker {
             | attrgroup_t(ATTR_CMN_FILEID)
         list.fileattr = attrgroup_t(ATTR_FILE_LINKCOUNT)
             | attrgroup_t(ATTR_FILE_ALLOCSIZE)
-            | attrgroup_t(ATTR_FILE_RSRCALLOCSIZE)
         return list
     }
 
@@ -171,7 +171,7 @@ enum FastWalker {
         var list = attrlist()
         list.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         list.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS)
-        list.fileattr = attrgroup_t(ATTR_FILE_ALLOCSIZE) | attrgroup_t(ATTR_FILE_RSRCALLOCSIZE)
+        list.fileattr = attrgroup_t(ATTR_FILE_ALLOCSIZE)
         var buf = [UInt8](repeating: 0, count: 64)
         let rc = path.withCString { cPath in
             buf.withUnsafeMutableBytes { raw in
@@ -186,17 +186,10 @@ enum FastWalker {
             var cursor = base.advanced(by: MemoryLayout<UInt32>.size)
             let returned = cursor.loadUnaligned(as: attribute_set_t.self)
             cursor = cursor.advanced(by: MemoryLayout<attribute_set_t>.size)
-            var total: Int64 = 0
-            var gotAlloc = false
-            if (returned.fileattr & attrgroup_t(ATTR_FILE_ALLOCSIZE)) != 0 {
-                total += cursor.loadUnaligned(as: off_t.self)
-                cursor = cursor.advanced(by: MemoryLayout<off_t>.size)
-                gotAlloc = true
+            guard (returned.fileattr & attrgroup_t(ATTR_FILE_ALLOCSIZE)) != 0 else {
+                return Int64(st.st_blocks) * 512
             }
-            if (returned.fileattr & attrgroup_t(ATTR_FILE_RSRCALLOCSIZE)) != 0 {
-                total += cursor.loadUnaligned(as: off_t.self)
-            }
-            return gotAlloc ? total : Int64(st.st_blocks) * 512
+            return cursor.loadUnaligned(as: off_t.self)
         }
     }
 
@@ -832,13 +825,8 @@ enum FastWalker {
                         var allocBytes: Int64 = 0
                         var gotAlloc = false
                         if (returned.fileattr & attrgroup_t(ATTR_FILE_ALLOCSIZE)) != 0 {
-                            allocBytes += field.loadUnaligned(as: off_t.self)
-                            field = field.advanced(by: MemoryLayout<off_t>.size)
+                            allocBytes = field.loadUnaligned(as: off_t.self)
                             gotAlloc = true
-                        }
-                        if (returned.fileattr & attrgroup_t(ATTR_FILE_RSRCALLOCSIZE)) != 0 {
-                            allocBytes += field.loadUnaligned(as: off_t.self)
-                            field = field.advanced(by: MemoryLayout<off_t>.size)
                         }
 
                         var excludedByCutoff = false
@@ -1397,11 +1385,7 @@ enum FastWalker {
                         }
                         var allocBytes: Int64 = 0
                         if (returned.fileattr & attrgroup_t(ATTR_FILE_ALLOCSIZE)) != 0 {
-                            allocBytes += field.loadUnaligned(as: off_t.self)
-                            field = field.advanced(by: MemoryLayout<off_t>.size)
-                        }
-                        if (returned.fileattr & attrgroup_t(ATTR_FILE_RSRCALLOCSIZE)) != 0 {
-                            allocBytes += field.loadUnaligned(as: off_t.self)
+                            allocBytes = field.loadUnaligned(as: off_t.self)
                         }
                         if allocBytes > 0 {
                             if linkCount <= 1 || hardLinks.isFirstSighting(device: dev, fileID: fileID) {
