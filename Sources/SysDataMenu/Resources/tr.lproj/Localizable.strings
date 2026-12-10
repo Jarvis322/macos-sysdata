@@ -117,6 +117,7 @@
 "Freed %@ automatically" = "%@ otomatik boşaltıldı";
 "Freed, by day" = "Günlere göre boşaltılan";
 "Frees about %@. " = "Yaklaşık %@ boşaltır. ";
+"Gradle daemons are running and using this cache, so it was left alone. Stop them with gradle --stop, then try again." = "Gradle daemon'ları çalışıyor ve bu önbelleği kullanıyor, bu yüzden dokunulmadı. gradle --stop ile durdurup yeniden dene.";
 "Grant Full Disk Access once" = "Tam Disk Erişimi'ni bir kez verin";
 "Grew most" = "En çok büyüyen";
 "Group by" = "Grupla";

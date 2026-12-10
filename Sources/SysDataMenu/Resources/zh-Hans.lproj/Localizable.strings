@@ -117,6 +117,7 @@
 "Freed %@ automatically" = "已自动清理 %@";
 "Freed, by day" = "按天释放";
 "Frees about %@. " = "可释放约 %@ 的空间。 ";
+"Gradle daemons are running and using this cache, so it was left alone. Stop them with gradle --stop, then try again." = "Gradle 守护进程正在运行并使用此缓存，因此未做更改。请用 gradle --stop 停止它们，然后重试。";
 "Grant Full Disk Access once" = "只需授予一次完全磁盘访问权限";
 "Grew most" = "空间增长最多";
 "Group by" = "分组方式";

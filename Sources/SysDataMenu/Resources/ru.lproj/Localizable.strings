@@ -117,6 +117,7 @@
 "Freed %@ automatically" = "Автоматически освобождено %@";
 "Freed, by day" = "Освобождено по дням";
 "Frees about %@. " = "Освобождает около %@. ";
+"Gradle daemons are running and using this cache, so it was left alone. Stop them with gradle --stop, then try again." = "Запущены демоны Gradle, и они используют этот кэш, поэтому он не тронут. Остановите их командой gradle --stop и повторите попытку.";
 "Grant Full Disk Access once" = "Предоставьте полный доступ к диску один раз";
 "Grew most" = "Выросло больше всего";
 "Group by" = "Группировать";

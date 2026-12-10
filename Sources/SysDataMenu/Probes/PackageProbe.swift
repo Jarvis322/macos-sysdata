@@ -97,12 +97,23 @@ struct PackageProbe: StorageProbe {
             caches[index].detail = "\(running) running, such as tools started with uvx. They hold this cache: cleaning it would wait for them and remove the environments they run from. Quit them first."
         }
 
+        // A Gradle daemon stays up for hours after a build and reads its jars
+        // and transforms from this cache; emptied under it, the next build
+        // fails until the daemon is stopped.
+        let runningGradle = await Self.runningGradleDaemons()
+        if runningGradle > 0, let index = caches.firstIndex(where: { $0.id == "gradle" }) {
+            caches[index].safety = .manual
+            caches[index].detail = "Gradle daemons are running and read from this cache. Stop them with gradle --stop, then delete it."
+        }
+
         // Measured together with the Homebrew prefixes below; one after
         // another, this was the slowest probe of the scan.
         async let cacheItems = ProbeSupport.items(for: caches) { cache in
             let action: ReclaimAction
             if cache.id == "uv", runningUV > 0 {
                 action = .manual("# Quit the programs started with uvx first, then:\nuv cache clean")
+            } else if cache.id == "gradle", runningGradle > 0 {
+                action = .manual("gradle --stop\nrm -rf ~/.gradle/caches")
             } else if let tool = cache.tool, let executable = Shell.which(tool) {
                 action = .command(executable: executable, arguments: cache.arguments)
             } else {
@@ -133,28 +144,17 @@ struct PackageProbe: StorageProbe {
         return items.sorted { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
     }
 
-    /// How many `uv` processes are running now, read directly via `libproc`
-    /// instead of spawning `/usr/bin/pgrep`.
+    /// How many `uv` processes are running now.
     static func runningUVProcesses() async -> Int {
-        var count = proc_listallpids(nil, 0)
-        guard count > 0 else { return 0 }
-        var pids = [pid_t](repeating: 0, count: Int(count) + 64)
-        count = pids.withUnsafeMutableBytes { raw in
-            proc_listallpids(raw.baseAddress, Int32(raw.count))
+        RunningProcesses.count { name, _ in name == "uv" }
+    }
+
+    /// How many Gradle daemons are running now. They are Java processes, told
+    /// apart by the daemon's main class on their command line.
+    static func runningGradleDaemons() async -> Int {
+        RunningProcesses.count { name, arguments in
+            name == "java" && arguments().contains("org.gradle.launcher.daemon")
         }
-        guard count > 0 else { return 0 }
-        let n = min(Int(count), pids.count)
-        var uvCount = 0
-        var nameBuf = [CChar](repeating: 0, count: 64)
-        for i in 0..<n {
-            let pid = pids[i]
-            guard pid > 0 else { continue }
-            let len = proc_name(pid, &nameBuf, UInt32(nameBuf.count))
-            if len == 2 && nameBuf[0] == CChar(UInt8(ascii: "u")) && nameBuf[1] == CChar(UInt8(ascii: "v")) {
-                uvCount += 1
-            }
-        }
-        return uvCount
     }
 
     /// pnpm's default store directories, in the order pnpm itself prefers them.

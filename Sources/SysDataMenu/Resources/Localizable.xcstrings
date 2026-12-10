@@ -14375,6 +14375,58 @@
           }
         }
       }
+    },
+    "Gradle daemons are running and using this cache, so it was left alone. Stop them with gradle --stop, then try again.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle daemon'ları çalışıyor ve bu önbelleği kullanıyor, bu yüzden dokunulmadı. gradle --stop ile durdurup yeniden dene."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle-Daemons laufen und nutzen diesen Cache, daher wurde er nicht angerührt. Beende sie mit gradle --stop und versuche es erneut."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des démons Gradle sont en cours d’exécution et utilisent ce cache : il n’a pas été touché. Arrêtez-les avec gradle --stop, puis réessayez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay daemons de Gradle en ejecución que usan esta caché, así que no se tocó. Detenlos con gradle --stop y vuelve a intentarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle デーモンが実行中でこのキャッシュを使用しているため、変更しませんでした。gradle --stop で停止してから、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle 데몬이 실행 중이며 이 캐시를 사용하고 있어 건드리지 않았습니다. gradle --stop으로 중지한 후 다시 시도하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запущены демоны Gradle, и они используют этот кэш, поэтому он не тронут. Остановите их командой gradle --stop и повторите попытку."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gradle 守护进程正在运行并使用此缓存，因此未做更改。请用 gradle --stop 停止它们，然后重试。"
+          }
+        }
+      }
     }
   }
 }

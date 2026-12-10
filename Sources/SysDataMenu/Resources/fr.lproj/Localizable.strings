@@ -117,6 +117,7 @@
 "Freed %@ automatically" = "%@ libérés automatiquement";
 "Freed, by day" = "Libéré, par jour";
 "Frees about %@. " = "Libère environ %@. ";
+"Gradle daemons are running and using this cache, so it was left alone. Stop them with gradle --stop, then try again." = "Des démons Gradle sont en cours d’exécution et utilisent ce cache : il n’a pas été touché. Arrêtez-les avec gradle --stop, puis réessayez.";
 "Grant Full Disk Access once" = "Accordez l'accès complet au disque une fois";
 "Grew most" = "A le plus grossi";
 "Group by" = "Regrouper par";

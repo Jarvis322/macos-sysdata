@@ -117,6 +117,7 @@
 "Freed %@ automatically" = "%@ を自動的に解放しました";
 "Freed, by day" = "日ごとの解放量";
 "Frees about %@. " = "約 %@ を解放します。 ";
+"Gradle daemons are running and using this cache, so it was left alone. Stop them with gradle --stop, then try again." = "Gradle デーモンが実行中でこのキャッシュを使用しているため、変更しませんでした。gradle --stop で停止してから、もう一度お試しください。";
 "Grant Full Disk Access once" = "フルディスクアクセスを一度許可";
 "Grew most" = "増加が最大";
 "Group by" = "グループ化";

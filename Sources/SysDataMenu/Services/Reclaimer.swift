@@ -17,6 +17,14 @@ struct UVCacheInUse: LocalizedError {
     }
 }
 
+/// Thrown instead of emptying Gradle's caches under a running daemon, whose
+/// next build would then fail on the jars it had open.
+struct GradleCacheInUse: LocalizedError {
+    var errorDescription: String? {
+        L("Gradle daemons are running and using this cache, so it was left alone. Stop them with gradle --stop, then try again.")
+    }
+}
+
 /// Executes a `ReclaimAction`. Every filesystem mutation in the app goes
 /// through here.
 enum Reclaimer {
@@ -37,9 +45,8 @@ enum Reclaimer {
     /// because a password dialog out of nowhere is not something those runs
     /// may cause.
     static let uvCache = URL.home(".cache/uv")
+    static let gradleCache = URL.home(".gradle/caches")
 
-    /// Whether `action` cleans uv's cache, by `uv cache clean` or, when uv is
-    /// not on the search path, by emptying the folder itself.
     /// What a command stopped by its timeout reports, in place of the
     /// nothing it printed.
     static func stopped(after limit: Duration) -> CommandResult {
@@ -50,18 +57,32 @@ enum Reclaimer {
         )
     }
 
+    /// Whether `action` cleans uv's cache, by `uv cache clean` or, when uv is
+    /// not on the search path, by emptying the folder itself.
     static func touchesUVCache(_ action: ReclaimAction) -> Bool {
-        let cache = uvCache.standardizedFileURL.path
+        touches(uvCache, action) { executable, arguments in
+            URL(fileURLWithPath: executable).lastPathComponent == "uv" && arguments.first == "cache"
+        }
+    }
+
+    static func touchesGradleCache(_ action: ReclaimAction) -> Bool {
+        touches(gradleCache, action) { _, _ in false }
+    }
+
+    private static func touches(
+        _ cache: URL, _ action: ReclaimAction, command: (String, [String]) -> Bool
+    ) -> Bool {
+        let cachePath = cache.standardizedFileURL.path
         switch action {
         case .command(let executable, let arguments):
-            return URL(fileURLWithPath: executable).lastPathComponent == "uv" && arguments.first == "cache"
+            return command(executable, arguments)
         case .emptyDirectories(let urls), .removePaths(let urls):
             return urls.contains { url in
                 let path = url.standardizedFileURL.path
-                return path == cache || path.hasPrefix(cache + "/")
+                return path == cachePath || path.hasPrefix(cachePath + "/")
             }
         case .steps(let actions):
-            return actions.contains(where: touchesUVCache)
+            return actions.contains { touches(cache, $0, command: command) }
         default:
             return false
         }
@@ -77,6 +98,9 @@ enum Reclaimer {
         // its environment emptied from under it.
         if touchesUVCache(action), await PackageProbe.runningUVProcesses() > 0 {
             throw UVCacheInUse()
+        }
+        if touchesGradleCache(action), await PackageProbe.runningGradleDaemons() > 0 {
+            throw GradleCacheInUse()
         }
         switch action {
         case .removePaths(let urls):
