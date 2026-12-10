@@ -187,6 +187,29 @@ enum FastWalker {
         return fstat(fd, &st) != 0 || st.st_dev == rootDev
     }
 
+    /// Reads the next batch of entries. A read a signal interrupted is
+    /// retried, and so is one `EAGAIN` per batch; either used to end the
+    /// directory as if it were empty. Other failures return `count == -1`
+    /// with the error.
+    private static func readBulk(
+        fd: Int32, attrList: inout attrlist, bulkBuf: inout [UInt8]
+    ) -> (count: Int32, error: Int32) {
+        var retriedAgain = false
+        while true {
+            let count = bulkBuf.withUnsafeMutableBytes { raw -> Int32 in
+                getattrlistbulk(fd, &attrList, raw.baseAddress, raw.count, 0)
+            }
+            if count >= 0 { return (count, 0) }
+            let err = errno
+            if err == EINTR { continue }
+            if err == EAGAIN && !retriedAgain {
+                retriedAgain = true
+                continue
+            }
+            return (count, err)
+        }
+    }
+
     /// Compact storage for child directory names collected from one directory
     /// batch without allocating a Swift `String` per entry.
     private struct ChildNames {
@@ -788,14 +811,11 @@ enum FastWalker {
     ) -> Bool {
         var attrList = makeAttrList()
         while true {
-            let count = bulkBuf.withUnsafeMutableBytes { raw -> Int32 in
-                getattrlistbulk(fd, &attrList, raw.baseAddress, raw.count, 0)
-            }
+            let (count, err) = readBulk(fd: fd, attrList: &attrList, bulkBuf: &bulkBuf)
             if count == 0 {
                 return true
             }
             if count < 0 {
-                let err = errno
                 if err == ENOTSUP || err == EINVAL || err == ENOSYS {
                     return false
                 }
@@ -1378,12 +1398,9 @@ enum FastWalker {
     ) -> Bool {
         var attrList = makeAttrList()
         while true {
-            let count = bulkBuf.withUnsafeMutableBytes { raw -> Int32 in
-                getattrlistbulk(fd, &attrList, raw.baseAddress, raw.count, 0)
-            }
+            let (count, err) = readBulk(fd: fd, attrList: &attrList, bulkBuf: &bulkBuf)
             if count == 0 { return true }
             if count < 0 {
-                let err = errno
                 if err == ENOTSUP || err == EINVAL || err == ENOSYS { return false }
                 return true
             }
@@ -1585,12 +1602,9 @@ enum FastWalker {
             let prefix = dirPath == "/" ? "/" : dirPath + "/"
 
             bulkLoop: while seen < limit {
-                let count = bulkBuf.withUnsafeMutableBytes { raw -> Int32 in
-                    getattrlistbulk(fd, &attrList, raw.baseAddress, raw.count, 0)
-                }
+                let (count, err) = readBulk(fd: fd, attrList: &attrList, bulkBuf: &bulkBuf)
                 if count == 0 { break }
                 if count < 0 {
-                    let err = errno
                     if err == ENOTSUP || err == EINVAL || err == ENOSYS {
                         bulkSupported = false
                     }
