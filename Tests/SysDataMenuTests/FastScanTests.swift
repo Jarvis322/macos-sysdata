@@ -312,6 +312,30 @@ import Testing
         #expect(abs(latest.timeIntervalSince(oldDate)) < 1, "the newer file on the mounted volume is not activity here")
     }
 
+    /// Deleting a symlinked location removes only the link, so the target's
+    /// bytes and dates must not be offered as space to get back.
+    @Test func symlinkedRootMeasuresAsNothing() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: "sysdata-symroot-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let target = root.appending(path: "target")
+        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        let file = target.appending(path: "payload.bin")
+        try Data(repeating: 0x33, count: 500_000).write(to: file)
+
+        let dirLink = root.appending(path: "dir-link")
+        let fileLink = root.appending(path: "file-link")
+        try fm.createSymbolicLink(at: dirLink, withDestinationURL: target)
+        try fm.createSymbolicLink(at: fileLink, withDestinationURL: file)
+
+        for link in [dirLink, fileLink] {
+            let measured = FastWalker.measure(at: link)
+            #expect(measured.bytes == 0, "\(link.lastPathComponent)")
+            #expect(measured.lastModified == nil, "\(link.lastPathComponent)")
+        }
+        #expect(FastWalker.measure(at: target).bytes >= 500_000)
+    }
+
     private static func hdiutil(_ arguments: [String]) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")

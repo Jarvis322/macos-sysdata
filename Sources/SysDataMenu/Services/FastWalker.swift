@@ -260,18 +260,15 @@ enum FastWalker {
             cutoffNsec = nil
         }
 
-        var rootDev = st.st_dev
+        let rootDev = st.st_dev
         let fileType = st.st_mode & S_IFMT
+        // A symlink is measured as nothing, its target's bytes and dates
+        // included: deleting the location removes only the link, so its
+        // target's size is space the user would not get back.
         if fileType == S_IFLNK {
-            var target = stat()
-            guard stat(rawPath, &target) == 0 else {
-                return DiskSize.Measurement(bytes: 0, lastModified: nil)
-            }
-            if (target.st_mode & S_IFMT) != S_IFDIR {
-                return measureSingleFile(path: rawPath, st: target, cutoffSec: cutoffSec, cutoffNsec: cutoffNsec)
-            }
-            rootDev = target.st_dev
-        } else if fileType != S_IFDIR {
+            return DiskSize.Measurement(bytes: 0, lastModified: nil)
+        }
+        if fileType != S_IFDIR {
             return measureSingleFile(path: rawPath, st: st, cutoffSec: cutoffSec, cutoffNsec: cutoffNsec)
         }
 
