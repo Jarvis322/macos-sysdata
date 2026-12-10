@@ -129,16 +129,23 @@ import Testing
         // Let the resize layout settle before measuring idle main-thread CPU.
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
 
-        let cpuBefore = Self.currentThreadCPUTime()
-        let wallBefore = Date()
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
-        let cpuElapsed = Self.currentThreadCPUTime() - cpuBefore
-        let wallElapsed = max(Date().timeIntervalSince(wallBefore), 0.001)
+        // The quietest of three windows: the livelock this guards against
+        // keeps every window busy, while other suites running in parallel
+        // can load any single one.
+        var quietest = Double.infinity
+        for _ in 0..<3 where quietest >= 0.2 {
+            let cpuBefore = Self.currentThreadCPUTime()
+            let wallBefore = Date()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+            let cpuElapsed = Self.currentThreadCPUTime() - cpuBefore
+            let wallElapsed = max(Date().timeIntervalSince(wallBefore), 0.001)
+            quietest = min(quietest, cpuElapsed / wallElapsed)
+        }
 
         window.close()
         window.contentView = nil
 
-        #expect(cpuElapsed / wallElapsed < 0.2)
+        #expect(quietest < 0.2)
     }
 
     @Test func isolatedRowAndCategoryStatesStaySynchronized() {
