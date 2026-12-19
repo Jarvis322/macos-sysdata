@@ -26,6 +26,10 @@ struct ItemRow: View, Equatable {
     let canShrink: Bool
     /// Set when the row can be shrunk instead of deleted.
     var onShrink: (() -> Void)?
+    /// Set in the list of what can be shrunk, where Shrink is the row's only
+    /// action: spelled out even where the row is short of room, and with no
+    /// trash can beside it to read as one more way to delete.
+    var labelsShrink = false
 
     nonisolated static func == (lhs: ItemRow, rhs: ItemRow) -> Bool {
         // The whole item: the action closures capture it, so a row kept
@@ -35,6 +39,7 @@ struct ItemRow: View, Equatable {
             && lhs.canExpand == rhs.canExpand
             && lhs.canShrink == rhs.canShrink
             && lhs.compactBadge == rhs.compactBadge
+            && lhs.labelsShrink == rhs.labelsShrink
             && lhs.change == rhs.change
             && lhs.trend == rhs.trend
             && lhs.isBusy == rhs.isBusy
@@ -423,18 +428,23 @@ struct ItemRow: View, Equatable {
                 // a way to keep files on a row that only offers to delete.
                 if let onShrink {
                     ShrinkAction(
-                        compact: compactBadge,
+                        compact: compactBadge && !labelsShrink,
                         label: L("Shrink %@ without deleting", item.name),
                         help: L("Stores these files compressed, the way macOS stores its own. Nothing is deleted and everything opens as before."),
                         action: onShrink
                     )
                 }
-                RowAction(
-                    symbol: "trash",
-                    label: L("Delete %@", item.name),
-                    help: L("Delete"),
-                    action: onDelete
-                )
+                // Not in the list of what can be shrunk: a trash can beside
+                // Shrink there made the two read as one action. Deleting is
+                // one "Show all" away.
+                if !labelsShrink {
+                    RowAction(
+                        symbol: "trash",
+                        label: L("Delete %@", item.name),
+                        help: L("Delete"),
+                        action: onDelete
+                    )
+                }
             }
         }
     }

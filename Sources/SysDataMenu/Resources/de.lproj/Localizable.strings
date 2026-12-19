@@ -1,5 +1,6 @@
 "%1$@ could not be shrunk: %2$@" = "%1$@ konnte nicht verkleinert werden: %2$@";
 "%1$@ now takes %2$@ instead of %3$@. Nothing was deleted." = "%1$@ belegt jetzt %2$@ statt %3$@. Nichts wurde gelöscht.";
+"%1$lld items now take %2$@ less. Nothing was deleted." = "%1$lld Objekte belegen jetzt %2$@ weniger. Nichts wurde gelöscht.";
 "%@ System Data · %@ free" = "%@ Systemdaten · %@ frei";
 "%@ System Data · %@ free · %@ this week" = "%@ Systemdaten · %@ frei · %@ diese Woche";
 "%@ System Data, %@ free" = "%1$@ Systemdaten, %2$@ frei";
@@ -78,6 +79,8 @@
 "Delete %@?" = "%@ löschen?";
 "Delete %lld items" = "%lld Objekte löschen";
 "Delete %lld items?" = "%lld Objekte löschen?";
+"Delete 1 item" = "1 Objekt löschen";
+"Delete 1 item?" = "1 Objekt löschen?";
 "Delete everything inside %@" = "Alles in %@ löschen";
 "Delete files older than %lld days in %@" = "Dateien löschen, die älter als %lld Tage sind, in %@";
 "Delete local snapshots…" = "Lokale Schnappschüsse löschen…";
@@ -169,7 +172,7 @@
 "Once a week, if System Data has grown, a notification says by how much and what grew most. Nothing leaves your Mac." = "Einmal pro Woche wird dir, falls die Systemdaten gewachsen sind, per Benachrichtigung mitgeteilt, um wie viel und was am meisten gewachsen ist. Nichts verlässt deinen Mac.";
 "One grant covers everything. Until then this scan leaves the protected places alone — app containers, Desktop, Documents, Music, Photos — rather than asking about them one app at a time, so what you see below is incomplete. Add System Data Unpacked in the settings pane, then reopen the app." = "Eine einzige Freigabe deckt alles ab. Bis dahin lässt dieser Scan die geschützten Orte unangetastet — App-Container, Schreibtisch, Dokumente, Musik, Fotos — anstatt einzeln pro App nachzufragen. Was du unten siehst, ist deshalb unvollständig. Füge „System Data Unpacked“ im Einstellungsbereich hinzu und öffne die App danach erneut.";
 "Only the safe items are selected; the rest is yours to choose." = "Nur die unbedenklichen Einträge sind ausgewählt; den Rest wählen Sie selbst.";
-"Only what can be shrunk is listed. Press Shrink on a row to store it compressed." = "Nur was sich verkleinern lässt, wird angezeigt. Klicke in einer Zeile auf „Verkleinern“, um sie komprimiert zu speichern.";
+"Only what can be shrunk is listed. Tick rows and press Shrink below, or Shrink on one row. Nothing is deleted." = "Nur was sich verkleinern lässt, wird angezeigt. Markiere Zeilen und klicke unten auf „Verkleinern“, oder nutze „Verkleinern“ in einer Zeile. Nichts wird gelöscht.";
 "Open Settings" = "Einstellungen öffnen";
 "Open System Data Unpacked once to see the numbers here." = "Öffne Unpacked einmal, um hier die Zahlen zu sehen.";
 "Open Unpacked to see what grew." = "Öffne Unpacked, um zu sehen, was gewachsen ist.";
@@ -219,6 +222,8 @@
 "Show the commands that run as administrator" = "Zeige die Befehle, die als Administrator ausgeführt werden";
 "Shrink" = "Verkleinern";
 "Shrink %@ without deleting" = "%@ verkleinern, ohne zu löschen";
+"Shrink %lld items" = "%lld Objekte verkleinern";
+"Shrink 1 item" = "1 Objekt verkleinern";
 "Shrink without deleting" = "Verkleinern, ohne zu löschen";
 "Shut down simulators at power off" = "Simulatoren beim Ausschalten herunterfahren";
 "Shut every simulator down first" = "Zuerst alle Simulatoren herunterfahren";
@@ -228,6 +233,7 @@
 "Size" = "Größe";
 "Size trend over recent scans" = "Größenverlauf der letzten Scans";
 "Sort by" = "Sortieren nach";
+"Stores the ticked items compressed. Nothing is deleted." = "Speichert die markierten Objekte komprimiert. Nichts wird gelöscht.";
 "Stores these files compressed, the way macOS stores its own. Nothing is deleted and everything opens as before." = "Speichert diese Dateien komprimiert, so wie macOS seine eigenen speichert. Nichts wird gelöscht, alles öffnet sich wie zuvor.";
 "System" = "System";
 "System Data" = "Systemdaten";
@@ -275,3 +281,4 @@
 "of build output for %lld projects" = "Build-Ausgaben für %lld Projekte";
 "of build output for 1 project" = "Build-Ausgaben für 1 Projekt";
 "safe to free now" = "jetzt sicher freizugeben";
+"selected · often about half after Shrink" = "ausgewählt · nach dem Verkleinern oft etwa die Hälfte";

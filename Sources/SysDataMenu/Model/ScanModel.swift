@@ -156,9 +156,14 @@ final class ScanModel {
     /// the rows, and the rows start folded inside their categories, so
     /// without this the one way to keep files and still get space back was
     /// out of sight. Turning it on opens the categories that hold them.
+    ///
+    /// Rows ticked here are ticked to be shrunk, so the selection starts
+    /// empty on the way in and on the way out: carried out, it would sit
+    /// under a Delete button.
     var showsOnlyShrinkable = false {
         didSet {
             guard showsOnlyShrinkable != oldValue else { return }
+            selectedIDs = []
             selectionAnchorID = nil
             listRevision += 1
             syncCategorySelectionStates()
@@ -595,6 +600,12 @@ final class ScanModel {
 
     var selectedItems: [StorageItem] {
         visibleItems.filter { selectedIDs.contains($0.id) }
+    }
+
+    /// The ticked rows Shrink is offered for: what the Shrink button acts on
+    /// while the list shows only those.
+    var selectedShrinkableItems: [StorageItem] {
+        selectedItems.filter(canShrink)
     }
 
     var selectedBytes: Int64 {
@@ -1385,12 +1396,54 @@ final class ScanModel {
     /// Compresses the item's folders in place. Nothing is deleted: the space
     /// comes from storing the same files compressed.
     func shrink(_ item: StorageItem) async {
-        let targets = Self.shrinkTargets(of: item)
-        guard !targets.isEmpty, !busyItemIDs.contains(item.id) else { return }
-        busyItemIDs.insert(item.id)
-        defer { busyItemIDs.remove(item.id) }
         errorMessage = nil
         notice = nil
+        let (before, saved, refusal) = await compress(item)
+        if saved > 0, let before {
+            notice = L("%1$@ now takes %2$@ instead of %3$@. Nothing was deleted.",
+                       item.name, max(before - saved, 0).byteString, before.byteString)
+        }
+        if let refusal {
+            errorMessage = refusal.localizedDescription
+        }
+    }
+
+    /// Shrinks the ticked rows one after another, unticking each as it is
+    /// done, and says once what they saved together.
+    func shrinkSelected() async {
+        let chosen = selectedShrinkableItems
+        guard !chosen.isEmpty else { return }
+        errorMessage = nil
+        notice = nil
+        var total: Int64 = 0
+        var shrunk = 0
+        var refusals: [String] = []
+        for item in chosen {
+            let (_, saved, refusal) = await compress(item)
+            selectedIDs.remove(item.id)
+            if saved > 0 {
+                total += saved
+                shrunk += 1
+            }
+            if let refusal {
+                refusals.append("\(item.name): \(refusal.localizedDescription)")
+            }
+        }
+        if shrunk > 0 {
+            notice = L("%1$lld items now take %2$@ less. Nothing was deleted.", shrunk, total.byteString)
+        }
+        if !refusals.isEmpty {
+            errorMessage = refusals.joined(separator: "\n")
+        }
+    }
+
+    /// The work behind both kinds of Shrink: the item's size before, what
+    /// compressing it saved, and why a folder was left alone, if one was.
+    private func compress(_ item: StorageItem) async -> (before: Int64?, saved: Int64, refusal: Error?) {
+        let targets = Self.shrinkTargets(of: item)
+        guard !targets.isEmpty, !busyItemIDs.contains(item.id) else { return (item.sizeBytes, 0, nil) }
+        busyItemIDs.insert(item.id)
+        defer { busyItemIDs.remove(item.id) }
 
         var saved: Int64 = 0
         var refusal: Error?
@@ -1425,12 +1478,8 @@ final class ScanModel {
             freeBytes = DiskSize.freeSpace()
             purgeableBytes = DiskSize.purgeableSpace()
             publishToWidget()
-            notice = L("%1$@ now takes %2$@ instead of %3$@. Nothing was deleted.",
-                       item.name, after.byteString, before.byteString)
         }
-        if let refusal {
-            errorMessage = refusal.localizedDescription
-        }
+        return (item.sizeBytes, saved, refusal)
     }
 
     /// Whether macOS's own administrator prompt will come before anything in

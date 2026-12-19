@@ -157,6 +157,56 @@ import Testing
         #expect(model.items.isEmpty)
     }
 
+    /// Rows ticked in the Shrink list are ticked to be shrunk. Carried out
+    /// of it they would sit under Delete, so the list starts and ends empty.
+    @Test func theShrinkListKeepsItsOwnSelection() throws {
+        let folder = try folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let isolation = DefaultsIsolation()
+        defer { isolation.restore() }
+        let item = shrinkable(folder, bytes: 500 * Self.megabyte)
+        let other = cache("other", at: URL(fileURLWithPath: "/tmp/sysdata-other"))
+        let model = ScanModel(scansAutomatically: false, items: [item, other])
+        model.setSelection(other, selected: true, extendingRange: false, selectableItems: model.items)
+
+        model.showsOnlyShrinkable = true
+        #expect(model.selectedIDs.isEmpty)
+        model.setSelection(item, selected: true, extendingRange: false, selectableItems: model.items)
+        #expect(model.selectedShrinkableItems.map(\.id) == [item.id])
+
+        model.showsOnlyShrinkable = false
+        #expect(model.selectedIDs.isEmpty)
+    }
+
+    /// The Shrink button under the list compresses what is ticked, unticks
+    /// it, and deletes nothing.
+    @Test func shrinkingTheSelectionKeepsTheFiles() async throws {
+        let first = try folder()
+        let second = try folder()
+        defer {
+            try? FileManager.default.removeItem(at: first)
+            try? FileManager.default.removeItem(at: second)
+        }
+        let isolation = DefaultsIsolation()
+        defer { isolation.restore() }
+        let one = shrinkable(first, bytes: 500 * Self.megabyte)
+        let two = shrinkable(second, bytes: 500 * Self.megabyte)
+        let model = ScanModel(scansAutomatically: false, items: [one, two])
+        model.showsOnlyShrinkable = true
+        for item in [one, two] {
+            model.setSelection(item, selected: true, extendingRange: false, selectableItems: model.items)
+        }
+
+        await model.shrinkSelected()
+
+        #expect(model.errorMessage == nil)
+        #expect(model.selectedIDs.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: first.appending(path: "a.js").path))
+        #expect(FileManager.default.fileExists(atPath: second.appending(path: "a.js").path))
+        #expect(!model.canShrink(one) && !model.canShrink(two))
+        #expect(model.notice != nil)
+    }
+
     /// A row whose folder was already gone leaves the list the same way.
     @Test func aRowAlreadyGoneLeavesTheSelectionToo() async {
         let missing = URL(fileURLWithPath: "/tmp/sysdata-gone-\(UUID().uuidString)")

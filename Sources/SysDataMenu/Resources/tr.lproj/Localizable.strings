@@ -1,5 +1,6 @@
 "%1$@ could not be shrunk: %2$@" = "%1$@ küçültülemedi: %2$@";
 "%1$@ now takes %2$@ instead of %3$@. Nothing was deleted." = "%1$@ artık %3$@ yerine %2$@ yer kaplıyor. Hiçbir şey silinmedi.";
+"%1$lld items now take %2$@ less. Nothing was deleted." = "%1$lld kalem artık %2$@ daha az yer kaplıyor. Hiçbir şey silinmedi.";
 "%@ System Data · %@ free" = "%@ Sistem Verileri · %@ boş";
 "%@ System Data · %@ free · %@ this week" = "%@ Sistem Verileri · %@ boş · bu hafta %@";
 "%@ System Data, %@ free" = "%1$@ Sistem Verisi, %2$@ boş";
@@ -78,6 +79,8 @@
 "Delete %@?" = "%@ silinsin mi?";
 "Delete %lld items" = "%lld kalemi sil";
 "Delete %lld items?" = "%lld kalem silinsin mi?";
+"Delete 1 item" = "1 kalemi sil";
+"Delete 1 item?" = "1 kalem silinsin mi?";
 "Delete everything inside %@" = "%@ içindeki her şey silinir";
 "Delete files older than %lld days in %@" = "%2$@ içinde %1$lld günden eski dosyalar silinir";
 "Delete local snapshots…" = "Yerel anlık görüntüleri sil…";
@@ -169,7 +172,7 @@
 "Once a week, if System Data has grown, a notification says by how much and what grew most. Nothing leaves your Mac." = "Haftada bir, Sistem Verileri büyüdüyse ne kadar ve en çok neyin büyüdüğünü bir bildirim söyler. Hiçbir şey Mac'inden çıkmaz.";
 "One grant covers everything. Until then this scan leaves the protected places alone — app containers, Desktop, Documents, Music, Photos — rather than asking about them one app at a time, so what you see below is incomplete. Add System Data Unpacked in the settings pane, then reopen the app." = "Tek izin hepsini kapsar. O zamana kadar bu tarama korumalı yerlere dokunmuyor — uygulama konteynerleri, Masaüstü, Belgeler, Müzik, Fotoğraflar — tek tek izin sormaktansa; yani aşağıda gördüğün eksik. Ayarlar bölmesinden System Data Unpacked'ı ekle, sonra uygulamayı yeniden aç.";
 "Only the safe items are selected; the rest is yours to choose." = "Yalnızca güvenli öğeler seçildi; geri kalanı senin seçimin.";
-"Only what can be shrunk is listed. Press Shrink on a row to store it compressed." = "Yalnızca küçültülebilenler listeleniyor. Sıkıştırılmış saklamak için satırdaki Küçült'e bas.";
+"Only what can be shrunk is listed. Tick rows and press Shrink below, or Shrink on one row. Nothing is deleted." = "Yalnızca küçültülebilenler listeleniyor. Satırları işaretleyip aşağıdaki Küçült'e bas ya da tek bir satırdaki Küçült'ü kullan. Hiçbir şey silinmez.";
 "Open Settings" = "Ayarları Aç";
 "Open System Data Unpacked once to see the numbers here." = "Rakamları burada görmek için Unpacked'ı bir kez aç.";
 "Open Unpacked to see what grew." = "Neyin büyüdüğünü görmek için Unpacked'ı aç.";
@@ -219,6 +222,8 @@
 "Show the commands that run as administrator" = "Yönetici olarak çalışacak komutları göster";
 "Shrink" = "Küçült";
 "Shrink %@ without deleting" = "%@ öğesini silmeden küçült";
+"Shrink %lld items" = "%lld kalemi küçült";
+"Shrink 1 item" = "1 kalemi küçült";
 "Shrink without deleting" = "Silmeden küçült";
 "Shut down simulators at power off" = "Kapanışta simülatörleri kapat";
 "Shut every simulator down first" = "Önce bütün simulator'lar kapatılır";
@@ -228,6 +233,7 @@
 "Size" = "Boyut";
 "Size trend over recent scans" = "Son taramalardaki boyut eğilimi";
 "Sort by" = "Sıralama";
+"Stores the ticked items compressed. Nothing is deleted." = "İşaretli kalemleri sıkıştırılmış saklar. Hiçbir şey silinmez.";
 "Stores these files compressed, the way macOS stores its own. Nothing is deleted and everything opens as before." = "Bu dosyaları macOS'un kendi dosyalarını sakladığı gibi sıkıştırılmış olarak saklar. Hiçbir şey silinmez, her şey eskisi gibi açılır.";
 "System" = "Sistem";
 "System Data" = "Sistem Verileri";
@@ -275,3 +281,4 @@
 "of build output for %lld projects" = "derleme çıktısı, %lld proje için";
 "of build output for 1 project" = "derleme çıktısı, 1 proje için";
 "safe to free now" = "şimdi güvenle silinebilir";
+"selected · often about half after Shrink" = "seçili · Küçült'ten sonra çoğu zaman yaklaşık yarısı";

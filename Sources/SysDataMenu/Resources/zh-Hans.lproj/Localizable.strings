@@ -1,5 +1,6 @@
 "%1$@ could not be shrunk: %2$@" = "无法压缩 %1$@：%2$@";
 "%1$@ now takes %2$@ instead of %3$@. Nothing was deleted." = "%1$@ 现在占用 %2$@，而不是 %3$@。没有删除任何内容。";
+"%1$lld items now take %2$@ less. Nothing was deleted." = "%1$lld 个项目现在少占用 %2$@。没有删除任何内容。";
 "%@ System Data · %@ free" = "%@ 系统数据 · %@ 可用";
 "%@ System Data · %@ free · %@ this week" = "%@ 系统数据 · %@ 可用 · 本周 %@";
 "%@ System Data, %@ free" = "系统数据 %1$@，可用 %2$@";
@@ -78,6 +79,8 @@
 "Delete %@?" = "确定要删除“%@”吗？";
 "Delete %lld items" = "删除 %lld 个项目";
 "Delete %lld items?" = "确定要删除 %lld 个项目吗？";
+"Delete 1 item" = "删除 1 个项目";
+"Delete 1 item?" = "删除 1 个项目？";
 "Delete everything inside %@" = "删除%@中的所有内容";
 "Delete files older than %lld days in %@" = "删除 %2$@ 中超过 %1$lld 天的文件";
 "Delete local snapshots…" = "删除本地快照…";
@@ -169,7 +172,7 @@
 "Once a week, if System Data has grown, a notification says by how much and what grew most. Nothing leaves your Mac." = "每周一次，如果系统数据增长了，通知会告诉你增长了多少以及增长最多的是什么。任何数据都不会离开你的 Mac。";
 "One grant covers everything. Until then this scan leaves the protected places alone — app containers, Desktop, Documents, Music, Photos — rather than asking about them one app at a time, so what you see below is incomplete. Add System Data Unpacked in the settings pane, then reopen the app." = "一次授权即可涵盖所有位置。在授权前，扫描会跳过受保护的位置（应用容器、桌面、文稿、音乐、照片），而不会逐个应用请求权限，因此下方结果并不完整。请在“完全磁盘访问权限”设置中添加“System Data Unpacked”，然后重新打开应用。";
 "Only the safe items are selected; the rest is yours to choose." = "仅选中了安全项目，其余由你自己决定。";
-"Only what can be shrunk is listed. Press Shrink on a row to store it compressed." = "只列出可以压缩的项目。点按某一行的“压缩”即可将其压缩存储。";
+"Only what can be shrunk is listed. Tick rows and press Shrink below, or Shrink on one row. Nothing is deleted." = "只列出可以压缩的项目。勾选后按下方的“压缩”，或在某一行上按“压缩”。不会删除任何内容。";
 "Open Settings" = "打开设置";
 "Open System Data Unpacked once to see the numbers here." = "打开一次 Unpacked，即可在此查看数据。";
 "Open Unpacked to see what grew." = "打开 Unpacked 查看增长了什么。";
@@ -219,6 +222,8 @@
 "Show the commands that run as administrator" = "显示以管理员身份执行的命令";
 "Shrink" = "压缩";
 "Shrink %@ without deleting" = "压缩 %@ 而不删除";
+"Shrink %lld items" = "压缩 %lld 个项目";
+"Shrink 1 item" = "压缩 1 个项目";
 "Shrink without deleting" = "压缩而不删除";
 "Shut down simulators at power off" = "关机时关闭模拟器";
 "Shut every simulator down first" = "先关闭所有模拟器";
@@ -228,6 +233,7 @@
 "Size" = "大小";
 "Size trend over recent scans" = "近期扫描的大小趋势";
 "Sort by" = "排序方式";
+"Stores the ticked items compressed. Nothing is deleted." = "以压缩形式存储勾选的项目。不会删除任何内容。";
 "Stores these files compressed, the way macOS stores its own. Nothing is deleted and everything opens as before." = "以 macOS 存储自身文件的方式压缩存储这些文件。不会删除任何内容，所有文件照常打开。";
 "System" = "系统";
 "System Data" = "系统数据";
@@ -275,3 +281,4 @@
 "of build output for %lld projects" = "%lld 个项目的构建产物";
 "of build output for 1 project" = "1 个项目的构建产物";
 "safe to free now" = "现在可安全释放";
+"selected · often about half after Shrink" = "已选 · 压缩后通常约为一半";

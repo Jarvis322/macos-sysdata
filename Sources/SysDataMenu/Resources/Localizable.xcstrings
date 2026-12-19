@@ -14220,58 +14220,6 @@
         }
       }
     },
-    "Only what can be shrunk is listed. Press Shrink on a row to store it compressed.": {
-      "localizations": {
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yalnızca küçültülebilenler listeleniyor. Sıkıştırılmış saklamak için satırdaki Küçült'e bas."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur was sich verkleinern lässt, wird angezeigt. Klicke in einer Zeile auf „Verkleinern“, um sie komprimiert zu speichern."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seul ce qui peut être réduit est affiché. Cliquez sur Réduire dans une ligne pour la stocker compressée."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo se muestra lo que se puede reducir. Pulsa Reducir en una fila para guardarla comprimida."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "縮小できるものだけを表示しています。行の「縮小」を押すと圧縮して保存します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "축소할 수 있는 항목만 표시합니다. 행의 축소를 누르면 압축해서 저장합니다."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Показано только то, что можно сжать. Нажмите «Сжать» в строке, чтобы хранить её в сжатом виде."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只列出可以压缩的项目。点按某一行的“压缩”即可将其压缩存储。"
-          }
-        }
-      }
-    },
     "%@ here can be stored compressed, often at about half the size. Nothing is deleted.": {
       "localizations": {
         "tr": {
@@ -14424,6 +14372,422 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gradle 守护进程正在运行并使用此缓存，因此未做更改。请用 gradle --stop 停止它们，然后重试。"
+          }
+        }
+      }
+    },
+    "Shrink %lld items": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld kalemi küçült"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Objekte verkleinern"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réduire %lld éléments"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reducir %lld elementos"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 項目を縮小"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 항목 축소"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжать объекты: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩 %lld 个项目"
+          }
+        }
+      }
+    },
+    "Stores the ticked items compressed. Nothing is deleted.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İşaretli kalemleri sıkıştırılmış saklar. Hiçbir şey silinmez."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichert die markierten Objekte komprimiert. Nichts wird gelöscht."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stocke les éléments cochés compressés. Rien n’est supprimé."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda comprimidos los elementos marcados. No se elimina nada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックした項目を圧縮して保存します。何も削除されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 항목을 압축해 저장합니다. 아무것도 삭제되지 않습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранит отмеченные объекты в сжатом виде. Ничего не удаляется."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以压缩形式存储勾选的项目。不会删除任何内容。"
+          }
+        }
+      }
+    },
+    "%1$lld items now take %2$@ less. Nothing was deleted.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld kalem artık %2$@ daha az yer kaplıyor. Hiçbir şey silinmedi."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Objekte belegen jetzt %2$@ weniger. Nichts wurde gelöscht."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld éléments occupent maintenant %2$@ de moins. Rien n’a été supprimé."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld elementos ocupan ahora %2$@ menos. No se eliminó nada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 項目の使用量が %2$@ 減りました。何も削除されていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld개 항목이 이제 %2$@ 덜 차지합니다. 아무것도 삭제되지 않았습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объекты (%1$lld) теперь занимают на %2$@ меньше. Ничего не удалено."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 个项目现在少占用 %2$@。没有删除任何内容。"
+          }
+        }
+      }
+    },
+    "Only what can be shrunk is listed. Tick rows and press Shrink below, or Shrink on one row. Nothing is deleted.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca küçültülebilenler listeleniyor. Satırları işaretleyip aşağıdaki Küçült'e bas ya da tek bir satırdaki Küçült'ü kullan. Hiçbir şey silinmez."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur was sich verkleinern lässt, wird angezeigt. Markiere Zeilen und klicke unten auf „Verkleinern“, oder nutze „Verkleinern“ in einer Zeile. Nichts wird gelöscht."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seul ce qui peut être réduit est affiché. Cochez des lignes et cliquez sur Réduire en bas, ou sur Réduire dans une ligne. Rien n’est supprimé."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se muestra lo que se puede reducir. Marca filas y pulsa Reducir abajo, o Reducir en una fila. No se elimina nada."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "縮小できるものだけを表示しています。行にチェックを入れて下の「縮小」を押すか、行ごとの「縮小」を使います。何も削除されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "축소할 수 있는 항목만 표시됩니다. 행을 선택하고 아래의 축소를 누르거나, 행의 축소를 누르세요. 아무것도 삭제되지 않습니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показано только то, что можно сжать. Отметьте строки и нажмите «Сжать» внизу или «Сжать» в строке. Ничего не удаляется."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只列出可以压缩的项目。勾选后按下方的“压缩”，或在某一行上按“压缩”。不会删除任何内容。"
+          }
+        }
+      }
+    },
+    "Shrink 1 item": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 kalemi küçült"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Objekt verkleinern"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réduire 1 élément"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reducir 1 elemento"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 項目を縮小"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1개 항목 축소"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжать 1 объект"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩 1 个项目"
+          }
+        }
+      }
+    },
+    "Delete 1 item": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 kalemi sil"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Objekt löschen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer 1 élément"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar 1 elemento"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 項目を削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1개 항목 삭제"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить 1 объект"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 1 个项目"
+          }
+        }
+      }
+    },
+    "Delete 1 item?": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 kalem silinsin mi?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Objekt löschen?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer 1 élément ?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar 1 elemento?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 項目を削除しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1개 항목을 삭제할까요?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить 1 объект?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 1 个项目？"
+          }
+        }
+      }
+    },
+    "selected · often about half after Shrink": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "seçili · Küçült'ten sonra çoğu zaman yaklaşık yarısı"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ausgewählt · nach dem Verkleinern oft etwa die Hälfte"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sélectionné · souvent environ la moitié après réduction"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "seleccionado · a menudo la mitad tras reducir"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択中 · 縮小後はたいてい約半分"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택됨 · 축소 후 보통 약 절반"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выбрано · после сжатия обычно около половины"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 · 压缩后通常约为一半"
           }
         }
       }

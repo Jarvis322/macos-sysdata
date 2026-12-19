@@ -362,7 +362,9 @@ private struct DestinationOption: View {
 /// beside it. Full width in the confirmation; `compact` sizes to the label
 /// for the selection tray.
 struct PanelButtonStyle: ButtonStyle {
-    enum Kind { case secondary, destructive }
+    /// `primary` is the filled accent button for an action that deletes
+    /// nothing, such as Shrink; red stays for what removes files.
+    enum Kind { case secondary, primary, destructive }
     let kind: Kind
     var compact = false
 
@@ -371,22 +373,30 @@ struct PanelButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(compact ? .callout.weight(.semibold) : .body.weight(.semibold))
-            .foregroundStyle(kind == .destructive ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .foregroundStyle(kind == .secondary ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? 28 : 34)
             .padding(.horizontal, 12)
             .background {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(kind == .destructive ? AnyShapeStyle(Color.red.gradient) : AnyShapeStyle(.quaternary))
+                    .fill(fill)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(.white.opacity(kind == .destructive ? 0.25 : 0.08))
+                    .strokeBorder(.white.opacity(kind == .secondary ? 0.08 : 0.25))
             }
             .opacity(configuration.isPressed ? 0.8 : isEnabled ? 1 : 0.6)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var fill: AnyShapeStyle {
+        switch kind {
+        case .secondary: AnyShapeStyle(.quaternary)
+        case .primary: AnyShapeStyle(Color.accentColor.gradient)
+        case .destructive: AnyShapeStyle(Color.red.gradient)
+        }
     }
 }
 

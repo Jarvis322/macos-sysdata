@@ -233,10 +233,19 @@ struct MenuView: View {
         pendingItems.contains { $0.safety == .review && !$0.action.isManual }
     }
 
+    static func deleteTitle(count: Int) -> String {
+        count == 1 ? L("Delete 1 item") : L("Delete %lld items", count)
+    }
+
+    static func shrinkTitle(count: Int) -> String {
+        count == 1 ? L("Shrink 1 item") : L("Shrink %lld items", count)
+    }
+
     private var confirmationTitle: String {
         if let item = pendingDeletion { return L("Delete %@?", item.name) }
         if let project = archivingProject { return L("Archive %@?", project) }
-        return L("Delete %lld items?", model.selectedItems.count)
+        let count = model.selectedItems.count
+        return count == 1 ? L("Delete 1 item?") : L("Delete %lld items?", count)
     }
 
     /// Runs what the card is asking about, after the Mac's own check when the
@@ -295,7 +304,7 @@ struct MenuView: View {
                     message: pendingDeletion.flatMap { $0.safety == .review ? nil : confirmationMessage(for: $0) },
                     confirmTitle: pendingDeletion != nil ? L("Delete")
                         : archivingProject != nil ? L("Archive")
-                        : L("Delete %lld items", model.selectedItems.count),
+                        : Self.deleteTitle(count: model.selectedItems.count),
                     needsAdministrator: needsAdministrator,
                     offersDestination: hasReviewItems,
                     deletesImmediately: Binding(
@@ -524,7 +533,7 @@ struct MenuView: View {
             NoticeCard(
                 symbol: "arrow.down.right.and.arrow.up.left", tint: .accentColor,
                 title: L("Shrink without deleting"),
-                message: L("Only what can be shrunk is listed. Press Shrink on a row to store it compressed.")
+                message: L("Only what can be shrunk is listed. Tick rows and press Shrink below, or Shrink on one row. Nothing is deleted.")
             ) {
                 Button(L("Show all")) { model.showsOnlyShrinkable = false }
                     .controlSize(.small)
@@ -577,6 +586,7 @@ struct MenuView: View {
                             ? group.items.count(where: { (model.idleDays(for: $0) ?? 0) >= ScanModel.idleProjectDays })
                             : 0,
                         usesCompactBadges: usesCompactBadges,
+                        labelsShrink: model.showsOnlyShrinkable,
                         historyRevision: model.historyRevision,
                         rowFactsRevision: model.rowFactsRevision,
                         state: model.categoryState(for: group.category),
@@ -1104,6 +1114,7 @@ private struct CategoryCardView: View, Equatable {
     let growth: Int64?
     let idleProjectCount: Int
     let usesCompactBadges: Bool
+    let labelsShrink: Bool
     let historyRevision: Int
     let rowFactsRevision: Int
     let state: ScanModel.CategoryState
@@ -1117,6 +1128,7 @@ private struct CategoryCardView: View, Equatable {
               lhs.growth == rhs.growth,
               lhs.idleProjectCount == rhs.idleProjectCount,
               lhs.usesCompactBadges == rhs.usesCompactBadges,
+              lhs.labelsShrink == rhs.labelsShrink,
               lhs.historyRevision == rhs.historyRevision,
               lhs.rowFactsRevision == rhs.rowFactsRevision,
               lhs.state === rhs.state
@@ -1155,6 +1167,7 @@ private struct CategoryCardView: View, Equatable {
                             canExpand: model.canExpand(item),
                             canShrink: model.canShrink(item),
                             compactBadge: usesCompactBadges,
+                            labelsShrink: labelsShrink,
                             change: model.change(since: item),
                             trend: model.series(for: item),
                             model: model,
@@ -1205,6 +1218,7 @@ private struct ItemRowContainer: View {
     let canExpand: Bool
     let canShrink: Bool
     let compactBadge: Bool
+    let labelsShrink: Bool
     let change: Int64?
     let trend: [Int64]
     let model: ScanModel
@@ -1235,7 +1249,8 @@ private struct ItemRowContainer: View {
             onDelete: onDelete,
             onHide: { model.hide(item) },
             canShrink: canShrink,
-            onShrink: canShrink ? { Task { await model.shrink(item) } } : nil
+            onShrink: canShrink ? { Task { await model.shrink(item) } } : nil,
+            labelsShrink: labelsShrink
         )
         .equatable()
     }
@@ -1413,7 +1428,13 @@ private struct FooterSection: View {
                     .font(.title3.weight(.bold))
                     .monospacedDigit()
                     .contentTransition(.numericText(value: Double(model.selectedBytes)))
-                if !listsByProject, model.selectedOffScreenCount > 0 {
+                if model.showsOnlyShrinkable {
+                    // The size ticked, not the space it frees: compressed it
+                    // keeps a part of it.
+                    Text(L("selected · often about half after Shrink"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if !listsByProject, model.selectedOffScreenCount > 0 {
                     Text(L("%lld not on screen", model.selectedOffScreenCount))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1426,24 +1447,40 @@ private struct FooterSection: View {
             }
             .buttonStyle(PanelButtonStyle(kind: .secondary, compact: true))
             .help(L("Untick the selected items. It deletes nothing."))
-            Button(role: .destructive) {
-                onConfirmBatch()
-            } label: {
-                Label(L("Delete %lld items", selectedCount), systemImage: "trash.fill")
-                    .monospacedDigit()
+            // The list of what can be shrunk is ticked to be shrunk: a Delete
+            // button there read as though Shrink deleted, and nobody pressed it.
+            if model.showsOnlyShrinkable {
+                Button {
+                    Task { await model.shrinkSelected() }
+                } label: {
+                    Label(MenuView.shrinkTitle(count: model.selectedShrinkableItems.count),
+                          systemImage: "arrow.down.right.and.arrow.up.left")
+                        .monospacedDigit()
+                }
+                .buttonStyle(PanelButtonStyle(kind: .primary, compact: true))
+                .disabled(!model.pendingItemIDs.isEmpty || model.selectedShrinkableItems.isEmpty)
+                .help(L("Stores the ticked items compressed. Nothing is deleted."))
+            } else {
+                Button(role: .destructive) {
+                    onConfirmBatch()
+                } label: {
+                    Label(MenuView.deleteTitle(count: selectedCount), systemImage: "trash.fill")
+                        .monospacedDigit()
+                }
+                .buttonStyle(PanelButtonStyle(kind: .destructive, compact: true))
+                .disabled(!model.pendingItemIDs.isEmpty)
             }
-            .buttonStyle(PanelButtonStyle(kind: .destructive, compact: true))
-            .disabled(!model.pendingItemIDs.isEmpty)
         }
         .padding(.leading, 14)
         .padding(.trailing, 8)
         .padding(.vertical, 8)
         .background {
+            let tint = model.showsOnlyShrinkable ? Color.accentColor : .red
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.red.opacity(0.08))
+                .fill(tint.opacity(0.08))
                 .overlay {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(.red.opacity(0.25))
+                        .strokeBorder(tint.opacity(0.25))
                 }
         }
     }
