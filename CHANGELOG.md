@@ -5,6 +5,16 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.15.4 — 2026-12-19
+
+- **The Shrink list no longer offers Delete.** Ticking rows in the list
+  of what can be shrunk brought up a red Delete button, so Shrink read
+  as a kind of delete. There the button now says **Shrink**, shrinks
+  what is ticked and deletes nothing; rows spell out Shrink without a
+  trash can beside it, and the selection does not follow you back to
+  the full list.
+- Buttons say "1 item" instead of "1 items".
+
 ## v1.15.3 — 2026-12-10
 
 - **A delete waiting its turn shows as busy.** One started while another
