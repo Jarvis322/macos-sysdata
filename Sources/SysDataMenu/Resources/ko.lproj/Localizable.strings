@@ -191,6 +191,7 @@
 "Project deleted" = "프로젝트 삭제됨";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "제거 가능 공간은 macOS가 필요할 때 돌려줄 수 있다고 추정하는 캐시와 로컬 스냅샷의 용량입니다. 이는 추정치일 뿐 확실히 믿을 수 있는 공간이 아니며, 저절로 변동하고 파일을 저장한다고 해서 줄어들지도 않습니다. 아래 항목이 실제로 확보할 수 있는 공간입니다.";
 "Quit" = "종료";
+"Quit when closing the window" = "윈도우를 닫을 때 앱 종료";
 "Rebuilds on this Mac" = "이 Mac에서 다시 생성됨";
 "Reclaimed this session: %@" = "이번 세션에서 확보한 공간: %@";
 "Recoverable from the Trash until you empty it. Frees nothing yet." = "휴지통을 비우기 전까지 복구할 수 있습니다. 아직 공간은 확보되지 않습니다.";

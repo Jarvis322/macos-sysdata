@@ -191,6 +191,7 @@
 "Project deleted" = "项目已删除";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "可清除空间是 macOS 估计在必要时可释放的空间，包括缓存和本地快照。这只是估计值，不能当作确定可用的空间；它会自行变化，写入文件也不会直接消耗这部分空间。下方列出的项目才是你可以实际清理以释放空间的内容。";
 "Quit" = "退出";
+"Quit when closing the window" = "关闭窗口时退出应用";
 "Rebuilds on this Mac" = "会在这台 Mac 上重新生成";
 "Reclaimed this session: %@" = "本次已释放：%@";
 "Recoverable from the Trash until you empty it. Frees nothing yet." = "清倒废纸篓之前可以恢复。暂时不会释放空间。";

@@ -172,6 +172,18 @@ final class MainWindow: NSObject, NSWindowDelegate {
     /// Set when the list window closes, so the next show starts it afresh.
     private var closedSinceShown = false
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard let model, WindowClosePolicy.shouldQuit(
+            isMainWindow: sender === window,
+            showsMenuBarIcon: model.showsMenuBarIcon,
+            hasPendingWork: model.hasPendingWorkOnClose
+        ) else { return true }
+
+        // Hand the request to the normal Quit path, which can defer shutdown.
+        NSApplication.shared.terminate(nil)
+        return false
+    }
+
     func windowWillClose(_ notification: Notification) {
         let closing = notification.object as AnyObject?
         if closing === prompt {

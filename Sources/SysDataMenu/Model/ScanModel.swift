@@ -73,6 +73,15 @@ final class ScanModel {
 
     /// Everything a row or button should show as in progress.
     var pendingItemIDs: Set<String> { busyItemIDs.union(queuedItemIDs) }
+
+    // Closing a window must not interrupt a pending authorization or install,
+    // even when that operation started in the other presentation.
+    let updates = UpdateCheck()
+    var isAuthenticating = false
+    var hasPendingWorkOnClose: Bool {
+        isAuthenticating || updates.isInstalling || !pendingItemIDs.isEmpty
+    }
+
     /// Short description of what the scan is doing right now.
     private(set) var phase = ""
     /// How far through the probes the scan is. The window shows the count

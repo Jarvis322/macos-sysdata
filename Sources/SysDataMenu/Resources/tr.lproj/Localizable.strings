@@ -191,6 +191,7 @@
 "Project deleted" = "Proje silinmiş";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "Temizlenebilir alan, macOS'in gerekirse geri verebileceğini tahmin ettiği yerdir: önbellekler ve yerel anlık görüntüler. Bu bir tahmindir, güvenebileceğin bir alan değil — kendiliğinden değişir ve dosya yazmak onu harcamaz. Aşağıdaki öğeler gerçekten boşaltabileceklerin.";
 "Quit" = "Çık";
+"Quit when closing the window" = "Pencereyi kapatınca uygulamadan çık";
 "Rebuilds on this Mac" = "Bu Mac'te yeniden oluşur";
 "Reclaimed this session: %@" = "Bu oturumda kazanılan: %@";
 "Recoverable from the Trash until you empty it. Frees nothing yet." = "Çöp Sepeti'ni boşaltana kadar geri alınabilir. Henüz yer açmaz.";

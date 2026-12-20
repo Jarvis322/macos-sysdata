@@ -149,11 +149,13 @@ import Testing
         let second = Task { await model.reclaim([waiting]) }
         while !model.queuedItemIDs.contains("waiting") { await Task.yield() }
         #expect(model.rowState(for: "waiting").isBusy)
+        #expect(model.hasPendingWorkOnClose)
         #expect(model.items.contains { $0.id == "slow" }, "the first delete is still running")
 
         await first.value
         await second.value
         #expect(model.pendingItemIDs.isEmpty)
+        #expect(!model.hasPendingWorkOnClose)
         #expect(model.items.isEmpty)
     }
 
