@@ -5,6 +5,15 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.16.0 — 2026-12-21
+
+- **Quit when closing the window.** With the menu bar icon off, closing
+  the window used to leave the app running in the Dock. A new setting,
+  off by default, quits it instead, for anyone who opens it for the odd
+  scan. If a delete, a Shrink, a password check or an update is still
+  under way, the window closes and the app stays open until it is done.
+  Thanks to @michaelYZh.
+
 ## v1.15.4 — 2026-12-19
 
 - **The Shrink list no longer offers Delete.** Ticking rows in the list
