@@ -12,11 +12,11 @@ struct MenuView: View {
     var presentation: Presentation = .menuBar
 
     @Environment(ScanModel.self) private var model
-    @State private var updates = UpdateCheck()
+    private var updates: UpdateCheck { model.updates }
     @FocusState private var filterIsFocused: Bool
     @State private var pendingDeletion: StorageItem?
     @State private var confirmsBatch = false
-    @State private var isAuthenticating = false
+    @AppStorage(WindowClosePolicy.preferenceKey) private var quitOnClose = false
     /// What the last delete gave back, kept on screen for a few seconds.
     @State private var freedFlash: Int64?
     @State private var showsHistory = false
@@ -252,18 +252,19 @@ struct MenuView: View {
     /// person has asked for one. A cancelled check leaves the card open, so
     /// nothing is lost by trying again or pressing Cancel.
     private func confirmDeletion() {
-        guard !isAuthenticating else { return }
-        isAuthenticating = true
+        guard !model.isAuthenticating else { return }
+        model.isAuthenticating = true
         // Read before the check, not after: whatever happens to the view while
         // the Mac's dialog is up, the delete is the one the card showed.
         let item = pendingDeletion
         Task {
-            defer { isAuthenticating = false }
-            guard await DeleteAuthentication.authorize(
+            let authorized = await DeleteAuthentication.authorize(
                 isRequired: model.requiresAuthenticationToDelete
                     && !ScanModel.passwordGuardsWholeBatch(pendingItems),
                 reason: L("Confirm the delete.")
-            ) else { return }
+            )
+            model.isAuthenticating = false
+            guard authorized else { return }
             selectionBeforeArchive = nil
             dismissConfirmation()
             if let item {
@@ -295,7 +296,7 @@ struct MenuView: View {
                 Rectangle()
                     .fill(.black.opacity(0.4))
                     .ignoresSafeArea()
-                    .onTapGesture { if !isAuthenticating { dismissConfirmation() } }
+                    .onTapGesture { if !model.isAuthenticating { dismissConfirmation() } }
                     .accessibilityHidden(true)
                     .transition(.opacity)
                 DeleteConfirmation(
@@ -314,7 +315,7 @@ struct MenuView: View {
                     showsPlan: $showsPlan,
                     plan: plannedOperations,
                     copiedPlan: copiedPlan,
-                    isAuthenticating: isAuthenticating,
+                    isAuthenticating: model.isAuthenticating,
                     onCopyPlan: copyPlan,
                     onCancel: dismissConfirmation,
                     onConfirm: confirmDeletion
@@ -864,6 +865,8 @@ struct MenuView: View {
                         Text(content.title).tag(content)
                     }
                 }
+            } else if presentation == .window {
+                Toggle(L("Quit when closing the window"), isOn: $quitOnClose)
             }
         } label: {
             Label(L("Settings"), systemImage: "gearshape")

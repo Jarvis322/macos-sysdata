@@ -191,6 +191,7 @@
 "Project deleted" = "プロジェクト削除済み";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "パージ可能とは、必要になればmacOSが解放できると見積もっている容量です——キャッシュやローカルスナップショットなど。これは見積もりであり、当てにできる空き容量ではありません。ひとりでに変動し、ファイルを書き込んでも消費されません。下の項目こそ、実際に解放できるものです。";
 "Quit" = "終了";
+"Quit when closing the window" = "ウインドウを閉じたときにアプリを終了";
 "Rebuilds on this Mac" = "このMacで再生成されます";
 "Reclaimed this session: %@" = "今回解放した容量：%@";
 "Recoverable from the Trash until you empty it. Frees nothing yet." = "ゴミ箱を空にするまで復元できます。まだ容量は空きません。";

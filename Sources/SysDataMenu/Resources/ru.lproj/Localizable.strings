@@ -191,6 +191,7 @@
 "Project deleted" = "Проект удалён";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "Вытесняемые данные — это то, что, по оценке macOS, можно освободить при необходимости: кэши и локальные снимки. Это лишь оценка, а не место, на которое можно рассчитывать, — оно меняется само по себе, и запись файла его не расходует. Ниже перечислены объекты, которые можно освободить на самом деле.";
 "Quit" = "Завершить";
+"Quit when closing the window" = "Завершать работу при закрытии окна";
 "Rebuilds on this Mac" = "Восстановится на этом Mac";
 "Reclaimed this session: %@" = "Освобождено за этот сеанс: %@";
 "Recoverable from the Trash until you empty it. Frees nothing yet." = "Можно восстановить из Корзины, пока вы её не очистите. Место пока не освобождается.";

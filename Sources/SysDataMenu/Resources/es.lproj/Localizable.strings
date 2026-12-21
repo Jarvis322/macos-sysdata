@@ -191,6 +191,7 @@
 "Project deleted" = "Proyecto eliminado";
 "Purgeable is what macOS estimates it could give back if it had to: caches and local snapshots. It is an estimate, not space you can count on — it moves on its own, and writing a file does not spend it. The items below are the ones you can actually free." = "Purgable es lo que macOS calcula que podría liberar si fuera necesario: cachés e instantáneas locales. Es una estimación, no espacio con el que puedas contar: cambia por sí sola, y escribir un archivo no la reduce. Los elementos de abajo son los que realmente puedes liberar.";
 "Quit" = "Salir";
+"Quit when closing the window" = "Salir al cerrar la ventana";
 "Rebuilds on this Mac" = "Se regenera en este Mac";
 "Reclaimed this session: %@" = "Recuperado en esta sesión: %@";
 "Recoverable from the Trash until you empty it. Frees nothing yet." = "Recuperable desde la Papelera hasta que la vacíes. Aún no libera nada.";
