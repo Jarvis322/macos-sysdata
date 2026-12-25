@@ -5,6 +5,13 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.16.1 — 2026-12-25
+
+- **More room for the list.** While a category is open, the overview
+  card folds to one line with what is safe to free, Select safe and
+  Free up, so an open category shows several rows instead of one or
+  two. Fold every category and the full card comes back.
+
 ## v1.16.0 — 2026-12-21
 
 - **Quit when closing the window.** With the menu bar icon off, closing
