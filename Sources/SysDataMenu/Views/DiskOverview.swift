@@ -36,6 +36,10 @@ struct DiskOverview: View, Equatable {
     /// Disabled while a scan is streaming partial results 4x/sec so Swift Charts
     /// does not continuously animate frames while the user scrolls.
     var animatesUpdates = true
+    /// One line instead of the ring, the legend and the trend, while a
+    /// category is open: in the fixed-height panel the card otherwise left
+    /// an open category a few rows of room. The number and both actions stay.
+    var isCompact = false
 
     nonisolated static func == (lhs: DiskOverview, rhs: DiskOverview) -> Bool {
         lhs.safe == rhs.safe
@@ -52,6 +56,7 @@ struct DiskOverview: View, Equatable {
             && lhs.justFreed == rhs.justFreed
             && lhs.trend == rhs.trend
             && lhs.animatesUpdates == rhs.animatesUpdates
+            && lhs.isCompact == rhs.isCompact
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -88,18 +93,24 @@ struct DiskOverview: View, Equatable {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
-                ring
-                    .frame(width: 128, height: 128)
-                VStack(alignment: .leading, spacing: 10) {
-                    actions
-                    legend
+        Group {
+            if isCompact {
+                compactSummary
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ring
+                            .frame(width: 128, height: 128)
+                        VStack(alignment: .leading, spacing: 10) {
+                            actions
+                            legend
+                        }
+                    }
+                    trendStrip
                 }
+                .padding(14)
             }
-            trendStrip
         }
-        .padding(14)
         .background {
             // A wash of green at the corner the ring sits in, fading to the
             // usual card: the number in it is what this card is for.
@@ -118,6 +129,7 @@ struct DiskOverview: View, Equatable {
                 }
         }
         .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.8), value: justFreed)
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: isCompact)
         .onAppear {
             guard progress == 0 else { return }
             if reduceMotion {
@@ -177,6 +189,27 @@ struct DiskOverview: View, Equatable {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("%@ safe · %@ to review · %@ manual",
                               safe.byteString, review.byteString, manual.byteString))
+    }
+
+    private var compactSummary: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(safe.byteString)
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.green)
+                    .contentTransition(.numericText(value: Double(safe)))
+                Text(justFreed.map { L("Freed %@", $0.byteString) } ?? L("safe to free now"))
+                    .font(.caption2)
+                    .foregroundStyle(justFreed == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.green))
+            }
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            actions
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     private func style(for slice: Slice) -> AnyShapeStyle {

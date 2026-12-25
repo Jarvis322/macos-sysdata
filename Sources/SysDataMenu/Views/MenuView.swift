@@ -1064,7 +1064,8 @@ private struct OverviewCardSection: View {
             canPlan: !model.isScanning,
             justFreed: freedFlash,
             trend: model.keepsHistory ? model.history.scans.suffix(30).map(\.totalBytes) : [],
-            animatesUpdates: !model.isScanning
+            animatesUpdates: !model.isScanning,
+            isCompact: !model.areAllListedCategoriesCollapsed
         )
         .equatable()
     }
