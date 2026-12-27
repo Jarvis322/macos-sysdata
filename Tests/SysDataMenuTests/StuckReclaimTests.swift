@@ -16,7 +16,9 @@ import Testing
 
         let result = try await Shell.run(
             "/bin/bash", ["-c", "sleep 60 & echo $! > '\(pidFile.path)'; wait"],
-            timeout: .seconds(1)
+            // Long enough for bash to start on a busy Mac; the child sleeps
+            // far longer either way.
+            timeout: .seconds(5)
         )
         #expect(result.timedOut)
 
