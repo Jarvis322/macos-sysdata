@@ -2,6 +2,7 @@ import Foundation
 import WidgetKit
 import WidgetSnapshot
 import Observation
+import RootHelperKit
 import ServiceManagement
 
 @MainActor
@@ -91,6 +92,8 @@ final class ScanModel {
     private(set) var probesTotal = 0
     private(set) var hasFullDiskAccess = ScanModel.checkFullDiskAccess()
     private(set) var launchesAtLogin = SMAppService.mainApp.status == .enabled
+    /// The optional service that deletes root-owned items after Touch ID.
+    private(set) var rootHelper = RootHelper.state
     var shutsDownSimulatorsAtPowerOff = PowerOffGuard.isEnabled {
         didSet { PowerOffGuard.isEnabled = shutsDownSimulatorsAtPowerOff }
     }
@@ -316,6 +319,7 @@ final class ScanModel {
         }
         hiddenIDs = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? [])
         if scansAutomatically {
+            Task { await renewRootHelper() }
             // Before the first scan measures them as part of their folders.
             Task.detached(priority: .utility) { FolderCompression.removeLeftovers() }
             Task { await runBackgroundScans() }
@@ -586,6 +590,63 @@ final class ScanModel {
             errorMessage = L("Launch at login: %@", error.localizedDescription)
         }
         launchesAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    /// Turns the background service on or off. On still needs an
+    /// administrator to allow it in System Settings, which opens for that.
+    func setRootHelper(_ enabled: Bool) async {
+        do {
+            if enabled {
+                try RootHelper.register()
+            } else {
+                try await RootHelper.unregister()
+            }
+        } catch {
+            errorMessage = L("Touch ID for protected items: %@", error.localizedDescription)
+        }
+        refreshRootHelper()
+        if enabled, rootHelper == .needsApproval {
+            notice = L("Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password.")
+            RootHelper.openApproval()
+        }
+    }
+
+    /// The approval is given and taken back in System Settings, so the state
+    /// is read again whenever it is about to be shown or used.
+    func refreshRootHelper() {
+        let state = RootHelper.state
+        if rootHelper != state { rootHelper = state }
+    }
+
+    private func renewRootHelper() async {
+        do {
+            try await RootHelper.renewAfterUpdate()
+        } catch {
+            errorMessage = L("Touch ID for protected items: %@", error.localizedDescription)
+        }
+        refreshRootHelper()
+    }
+
+    /// Whether deleting these will bring up macOS's password prompt.
+    func asksForPassword(_ items: [StorageItem]) -> Bool {
+        Self.asksForPassword(items, helperIsOn: requiresAuthenticationToDelete && rootHelper == .on)
+    }
+
+    nonisolated static func asksForPassword(_ items: [StorageItem], helperIsOn: Bool) -> Bool {
+        let policy = RootDeletionPolicy(user: getuid())
+        return items.contains {
+            helperIsOn ? $0.action.asksForPasswordDespiteHelper(policy) : $0.action.needsAdministrator
+        }
+    }
+
+    /// Whether a batch can go through the service: Touch ID is on and
+    /// possible, and the service answers. Not limited to batches known to
+    /// need root, because a root-owned file deep in a folder is only found
+    /// while deleting it.
+    func canUseRootHelper() async -> Bool {
+        guard requiresAuthenticationToDelete, DeleteAuthentication.isAvailable else { return false }
+        refreshRootHelper()
+        return await RootHelper.isReady()
     }
 
     var measuredBytes: Int64 {
@@ -1044,8 +1105,9 @@ final class ScanModel {
         return map[previousScan.id]
     }
 
-    func reclaim(_ item: StorageItem) async {
-        await reclaim([item])
+    /// `throughHelper` only after Touch ID has just approved this delete.
+    func reclaim(_ item: StorageItem, throughHelper: Bool = false) async {
+        await reclaim([item], throughHelper: throughHelper)
     }
 
     /// Frees the safe subset in one press, for the low-space banner. No
@@ -1057,17 +1119,17 @@ final class ScanModel {
 
     /// Deletes the selection. Everything that needs root is folded into one
     /// script so the administrator password is asked for once per batch.
-    func reclaimSelected() async {
+    func reclaimSelected(throughHelper: Bool = false) async {
         let chosen = selectedItems
         selectedIDs = []
         selectionAnchorID = nil
-        await reclaim(chosen)
+        await reclaim(chosen, throughHelper: throughHelper)
     }
 
     /// Runs one batch after another, never two at once. The weekly clean and
     /// a batch the person started could otherwise overlap: each cleared the
     /// other's failures, and an item in both was deleted and counted twice.
-    func reclaim(_ batch: [StorageItem], unattended: Bool = false) async {
+    func reclaim(_ batch: [StorageItem], unattended: Bool = false, throughHelper: Bool = false) async {
         // Busy from the moment it is queued, not only once its turn comes: a
         // delete waiting behind another one otherwise looked like nothing
         // happened, and could be pressed again.
@@ -1084,7 +1146,7 @@ final class ScanModel {
         let previous = reclaimQueue
         let run = Task { @MainActor in
             await previous?.value
-            await self.runBatch(batch, unattended: unattended)
+            await self.runBatch(batch, unattended: unattended, throughHelper: throughHelper)
         }
         reclaimQueue = run
         await run.value
@@ -1092,7 +1154,7 @@ final class ScanModel {
 
     @ObservationIgnored private var reclaimQueue: Task<Void, Never>?
 
-    private func runBatch(_ batch: [StorageItem], unattended: Bool) async {
+    private func runBatch(_ batch: [StorageItem], unattended: Bool, throughHelper: Bool) async {
         // Only what is still listed: an earlier batch in the queue may have
         // deleted part of this one already.
         let listed = Set(items.map(\.id))
@@ -1120,11 +1182,11 @@ final class ScanModel {
         // Every failure in the batch, one per line, once it is over.
         defer { if !failures.isEmpty { errorMessage = failures.joined(separator: "\n") } }
 
-        var privileged: [(item: StorageItem, script: String)] = []
+        var privileged: [(item: StorageItem, operation: RootOperation)] = []
         var direct: [StorageItem] = []
         for item in runnable {
-            if case .privilegedScript(let script) = item.action {
-                privileged.append((item, script))
+            if case .privilegedScript(let operation) = item.action {
+                privileged.append((item, operation))
             } else {
                 direct.append(item)
             }
@@ -1134,6 +1196,9 @@ final class ScanModel {
             // Kept out of the prompt entirely rather than asked for: the set
             // these runs use holds no scripts, and a password dialog nobody
             // expects is exactly what they promise not to show.
+            direct = privileged.map(\.item) + direct
+        } else if throughHelper {
+            // No prompt to share, so each runs and reports on its own.
             direct = privileged.map(\.item) + direct
         } else if privileged.count == 1 {
             direct.insert(privileged[0].item, at: 0)
@@ -1152,11 +1217,11 @@ final class ScanModel {
         // what they removed is off the list. Counting from zero said "Nothing
         // was deleted" when the person stopped at the next prompt.
         let stillListed = Set(items.map(\.id))
-        var deleted = unattended || privileged.count < 2
+        var deleted = unattended || throughHelper || privileged.count < 2
             ? 0
             : privileged.filter { !stillListed.contains($0.item.id) }.count
         for (index, item) in direct.enumerated() {
-            guard await perform(item.action, for: [item], allowsAdministrator: !unattended) else {
+            guard await perform(item.action, for: [item], allowsAdministrator: !unattended, throughHelper: throughHelper) else {
                 stopped(after: deleted, remaining: Array(direct[index...]))
                 return
             }
@@ -1522,7 +1587,7 @@ final class ScanModel {
     /// Returns false when the person dismissed the authorization dialog, so
     /// the caller can stop instead of carrying on down the list.
     @discardableResult
-    private func perform(_ action: ReclaimAction, for affected: [StorageItem], allowsAdministrator: Bool = true) async -> Bool {
+    private func perform(_ action: ReclaimAction, for affected: [StorageItem], allowsAdministrator: Bool = true, throughHelper: Bool = false) async -> Bool {
         let ids = Set(affected.map(\.id))
         busyItemIDs.formUnion(ids)
         defer { busyItemIDs.subtract(ids) }
@@ -1553,6 +1618,7 @@ final class ScanModel {
             // the person starts wait behind it.
             let movedToTrash = try await Reclaimer.perform(
                 action, preferTrash: toTrash, allowsAdministrator: allowsAdministrator,
+                throughHelper: throughHelper,
                 commandTimeout: allowsAdministrator ? .seconds(600) : .seconds(120)
             )
             recordReclaimed(affected, freeBefore: before, movedToTrash: movedToTrash)
@@ -1628,16 +1694,19 @@ final class ScanModel {
     /// store, the crash reports and the ASL logs as well.
     ///
     /// Returns false when the person dismissed the password dialog.
-    private func performPrivilegedBatch(_ privileged: [(item: StorageItem, script: String)]) async -> Bool {
+    private func performPrivilegedBatch(_ privileged: [(item: StorageItem, operation: RootOperation)]) async -> Bool {
         let affected = privileged.map(\.item)
         let ids = Set(affected.map(\.id))
         busyItemIDs.formUnion(ids)
         defer { busyItemIDs.subtract(ids) }
 
         let before = DiskSize.freeSpace()
-        let script = Self.combinedPrivilegedScript(privileged.map(\.script))
+        let script = Self.combinedPrivilegedScript(privileged.map(\.operation.script))
         do {
-            try await Reclaimer.perform(.privilegedScript(script))
+            let result = try await Shell.runPrivileged(script)
+            guard result.succeeded else {
+                throw CommandError(command: script, result: result.timedOut ? Reclaimer.stopped(after: Shell.privilegedTimeout) : result)
+            }
             recordReclaimed(affected, freeBefore: before, movedToTrash: false)
         } catch {
             if let command = error as? CommandError, command.wasCancelled { return false }
@@ -1653,7 +1722,7 @@ final class ScanModel {
             // the marker; its command is then the most useful thing to show.
             let reason = Self.withoutFailureMarker(error.localizedDescription)
             let shown = reason.isEmpty
-                ? privileged.enumerated().filter { failedIndices.contains($0.offset) }.map(\.element.script).joined(separator: "; ")
+                ? privileged.enumerated().filter { failedIndices.contains($0.offset) }.map(\.element.operation.script).joined(separator: "; ")
                 : reason
             failures.append("\(names): \(shown)")
         }

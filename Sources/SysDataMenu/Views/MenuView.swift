@@ -75,6 +75,8 @@ struct MenuView: View {
         pendingItems.contains { $0.action.needsAdministrator }
     }
 
+    private var asksForPassword: Bool { model.asksForPassword(pendingItems) }
+
     private static let fullDiskAccessPane = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
     )!
@@ -154,6 +156,11 @@ struct MenuView: View {
             try? await Task.sleep(for: .seconds(4))
             freedFlash = nil
         }
+        .onChange(of: isConfirming) { _, shown in
+            // The card says whether a password is coming; that depends on a
+            // switch in System Settings.
+            if shown { model.refreshRootHelper() }
+        }
         .onChange(of: model.growthFocus) { _, focus in
             if focus != nil { showsHistory = true }
         }
@@ -172,6 +179,7 @@ struct MenuView: View {
         // once. Re-reading on every showing keeps a switch flipped in one from
         // reading the old way in the other.
         .onAppear {
+            model.refreshRootHelper()
             warnsAboutLowSpace = LowSpaceAlert.isEnabled
             lowSpaceThreshold = LowSpaceAlert.threshold
             showsWeeklySummary = WeeklyDigest.isEnabled
@@ -257,10 +265,12 @@ struct MenuView: View {
         // Read before the check, not after: whatever happens to the view while
         // the Mac's dialog is up, the delete is the one the card showed.
         let item = pendingDeletion
+        let batch = pendingItems
         Task {
+            let throughHelper = await model.canUseRootHelper()
             let authorized = await DeleteAuthentication.authorize(
                 isRequired: model.requiresAuthenticationToDelete
-                    && !ScanModel.passwordGuardsWholeBatch(pendingItems),
+                    && (throughHelper || !ScanModel.passwordGuardsWholeBatch(batch)),
                 reason: L("Confirm the delete.")
             )
             model.isAuthenticating = false
@@ -268,9 +278,9 @@ struct MenuView: View {
             selectionBeforeArchive = nil
             dismissConfirmation()
             if let item {
-                await model.reclaim(item)
+                await model.reclaim(item, throughHelper: throughHelper)
             } else {
-                await model.reclaimSelected()
+                await model.reclaimSelected(throughHelper: throughHelper)
             }
         }
     }
@@ -307,6 +317,7 @@ struct MenuView: View {
                         : archivingProject != nil ? L("Archive")
                         : Self.deleteTitle(count: model.selectedItems.count),
                     needsAdministrator: needsAdministrator,
+                    asksForPassword: asksForPassword,
                     offersDestination: hasReviewItems,
                     deletesImmediately: Binding(
                         get: { model.deletesReviewItemsImmediately },
@@ -758,9 +769,23 @@ struct MenuView: View {
             if Self.authenticationAvailable {
                 Toggle(L("Ask for Touch ID before deleting"), isOn: Binding(
                     get: { model.requiresAuthenticationToDelete },
-                    set: { model.requiresAuthenticationToDelete = $0 }
+                    set: { wanted in
+                        model.requiresAuthenticationToDelete = wanted
+                        // The service is only ever used behind this check.
+                        if !wanted { Task { await model.setRootHelper(false) } }
+                    }
                 ))
                 .help(L("Asks for Touch ID, your Apple Watch or your Mac password before a delete you confirm here. The automatic weekly clean and Shortcuts run unattended and never ask."))
+                if model.requiresAuthenticationToDelete {
+                    Toggle(L("Use Touch ID instead of the administrator password"), isOn: Binding(
+                        get: { model.rootHelper != .off },
+                        set: { wanted in Task { await model.setRootHelper(wanted) } }
+                    ))
+                    .help(L("macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings."))
+                    if model.rootHelper == .needsApproval {
+                        Button(L("Allow it in System Settings…")) { RootHelper.openApproval() }
+                    }
+                }
             }
             Toggle(L("Warn when free space runs low"), isOn: Binding(
                 get: { warnsAboutLowSpace },

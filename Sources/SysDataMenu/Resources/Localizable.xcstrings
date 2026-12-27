@@ -14843,6 +14843,318 @@
           }
         }
       }
+    },
+    "The background service stopped answering, so this may not have been deleted. Scan again to check.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后台服务停止响应，此项可能未被删除。请重新扫描以确认。"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arka plan servisi yanıt vermeyi bıraktı, bu yüzden silinmemiş olabilir. Emin olmak için yeniden tara."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックグラウンドサービスが応答しなくなったため、削除されていない可能性があります。もう一度スキャンして確認してください。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst antwortet nicht mehr, daher wurde dies möglicherweise nicht gelöscht. Scanne erneut, um es zu prüfen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le service en arrière-plan ne répond plus, cet élément n'a donc peut-être pas été supprimé. Relancez l'analyse pour vérifier."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio en segundo plano dejó de responder, así que puede que esto no se haya eliminado. Vuelve a analizar para comprobarlo."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드 서비스가 응답하지 않아 삭제되지 않았을 수 있습니다. 다시 스캔하여 확인하세요."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фоновая служба перестала отвечать, поэтому объект мог не удалиться. Выполните сканирование ещё раз, чтобы проверить."
+          }
+        }
+      }
+    },
+    "Touch ID for protected items: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受保护项目的触控 ID：%@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korumalı öğeler için Touch ID: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保護された項目のTouch ID：%@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID für geschützte Objekte: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID pour les éléments protégés : %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID para elementos protegidos: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보호된 항목용 Touch ID: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID для защищённых объектов: %@"
+          }
+        }
+      }
+    },
+    "Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在“系统设置”的“登录项与扩展”中允许 System Data Unpacked。在此之前，macOS 会要求输入密码。"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem Ayarları'ndaki giriş öğeleri ve genişletmeler bölümünde System Data Unpacked'e izin ver. O zamana kadar macOS parolanı sorar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定の「ログイン項目と機能拡張」でSystem Data Unpackedを許可してください。それまではmacOSがパスワードを求めます。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaube System Data Unpacked in den Systemeinstellungen unter „Anmeldeobjekte & Erweiterungen“. Bis dahin fragt macOS nach deinem Passwort."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisez System Data Unpacked dans Ouverture et extensions, dans Réglages Système. D'ici là, macOS demande votre mot de passe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite System Data Unpacked en Ítems de inicio y extensiones, en Ajustes del Sistema. Hasta entonces, macOS pedirá tu contraseña."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정의 로그인 항목 및 확장 프로그램에서 System Data Unpacked를 허용하세요. 그때까지는 macOS가 암호를 요청합니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите System Data Unpacked в разделе «Объекты входа и расширения» Системных настроек. До этого macOS будет запрашивать пароль."
+          }
+        }
+      }
+    },
+    "Allow it in System Settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“系统设置”中允许…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem Ayarları'nda izin ver…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システム設定で許可…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Systemeinstellungen erlauben …"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser dans Réglages Système…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir en Ajustes del Sistema…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시스템 설정에서 허용…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить в Системных настройках…"
+          }
+        }
+      }
+    },
+    "Use Touch ID instead of the administrator password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用触控 ID 代替管理员密码"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yönetici parolası yerine Touch ID kullan"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理者パスワードの代わりにTouch IDを使用"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch ID statt Administratorpasswort verwenden"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser Touch ID au lieu du mot de passe administrateur"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar Touch ID en lugar de la contraseña de administrador"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "관리자 암호 대신 Touch ID 사용"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать Touch ID вместо пароля администратора"
+          }
+        }
+      }
+    },
+    "macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 自带的密码提示不支持触控 ID。开启后会添加一个小型后台服务，在你用触控 ID 批准后删除需要 root 权限的项目。macOS 自身依赖的文件夹不在其内，仍会要求输入密码。管理员需要在“系统设置”中允许一次。"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS'in kendi parola penceresi Touch ID kabul etmez. Bu seçenek, root yetkisi gereken öğeleri sen Touch ID ile onayladıktan sonra silen küçük bir arka plan servisi ekler. macOS'in kendisinin ihtiyaç duyduğu klasörler bunun dışındadır ve parola sormaya devam eder. Bir yöneticinin Sistem Ayarları'nda bir kez izin vermesi gerekir."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS標準のパスワード画面はTouch IDに対応していません。オンにすると、root権限が必要な項目をTouch IDでの承認後に削除する小さなバックグラウンドサービスが追加されます。macOS自体が必要とするフォルダは対象外で、引き続きパスワードを求めます。管理者がシステム設定で一度許可する必要があります。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Passwortabfrage von macOS akzeptiert kein Touch ID. Dies fügt einen kleinen Hintergrunddienst hinzu, der Objekte, die Root-Rechte brauchen, nach deiner Bestätigung mit Touch ID löscht. Ordner, die macOS selbst braucht, sind ausgenommen und fragen weiter nach dem Passwort. Ein Administrator muss den Dienst einmal in den Systemeinstellungen erlauben."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La demande de mot de passe de macOS n'accepte pas Touch ID. Cette option ajoute un petit service en arrière-plan qui supprime les éléments nécessitant les droits root après votre accord avec Touch ID. Les dossiers dont macOS dépend en sont exclus et demandent toujours le mot de passe. Un administrateur doit l'autoriser une fois dans Réglages Système."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La solicitud de contraseña de macOS no admite Touch ID. Esto añade un pequeño servicio en segundo plano que elimina los elementos que necesitan root después de que lo apruebes con Touch ID. Las carpetas de las que depende macOS quedan fuera y siguen pidiendo la contraseña. Un administrador debe permitirlo una vez en Ajustes del Sistema."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS의 암호 요청 창은 Touch ID를 지원하지 않습니다. 이 옵션은 Touch ID로 승인한 후 root 권한이 필요한 항목을 삭제하는 작은 백그라운드 서비스를 추가합니다. macOS 자체에 필요한 폴더는 제외되며 계속 암호를 요청합니다. 관리자가 시스템 설정에서 한 번 허용해야 합니다."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос пароля macOS не поддерживает Touch ID. Этот параметр добавляет небольшую фоновую службу, которая удаляет объекты, требующие прав root, после подтверждения через Touch ID. Папки, от которых зависит сама macOS, исключены и по-прежнему требуют пароль. Администратор должен один раз разрешить службу в Системных настройках."
+          }
+        }
+      }
     }
   }
 }

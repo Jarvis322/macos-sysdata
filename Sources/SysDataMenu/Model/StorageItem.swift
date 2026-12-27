@@ -1,4 +1,5 @@
 import Foundation
+import RootHelperKit
 
 /// Groups in the menu, in display order.
 enum StorageCategory: String, CaseIterable, Identifiable, Sendable {
@@ -55,7 +56,7 @@ enum ReclaimAction: Sendable, Equatable {
     case emptyDirectories([URL])
     case pruneOlderThan(URL, days: Int)
     case command(executable: String, arguments: [String])
-    case privilegedScript(String)
+    case privilegedScript(RootOperation)
     /// Shuts every simulator down, ignoring the result. Files a booted
     /// simulator has mapped cannot be deleted, not even by root.
     case shutdownSimulators
@@ -102,8 +103,8 @@ enum ReclaimAction: Sendable, Equatable {
             [L("Delete files older than %lld days in %@", days, url.path)]
         case .command(let executable, let arguments):
             [([executable] + arguments).joined(separator: " ")]
-        case .privilegedScript(let script):
-            [L("As administrator: %@", script)]
+        case .privilegedScript(let operation):
+            [L("As administrator: %@", operation.script)]
         case .shutdownSimulators:
             [L("Shut every simulator down first")]
         case .eraseSimulator(let udid):
@@ -115,7 +116,8 @@ enum ReclaimAction: Sendable, Equatable {
         }
     }
 
-    /// Whether running this asks for an administrator password.
+    /// Whether running this needs root, which means an administrator password
+    /// unless the background service runs it after Touch ID.
     ///
     /// A privileged script always does. So does a plain delete of something
     /// this user cannot unlink: `Reclaimer` falls back to `rm -rf` as root
@@ -144,6 +146,24 @@ enum ReclaimAction: Sendable, Equatable {
         case .privilegedScript: false
         case .steps(let actions): actions.contains(where: \.asksForThePasswordSeparately)
         default: !pathsNeedingRoot.isEmpty
+        }
+    }
+
+    /// Whether a password is still needed with the background service on: for
+    /// a root-owned path that `RootDeletionPolicy` keeps from it.
+    func asksForPasswordDespiteHelper(_ policy: RootDeletionPolicy) -> Bool {
+        switch self {
+        case .privilegedScript:
+            false
+        case .steps(let actions):
+            actions.contains { $0.asksForPasswordDespiteHelper(policy) }
+        case .emptyDirectories:
+            // The folder stays; what is deleted is inside it.
+            pathsNeedingRoot.contains { folder in
+                RootDeletion.canonicalPath(folder.appending(path: "entry")).map { !policy.accepts($0) } ?? true
+            }
+        default:
+            pathsNeedingRoot.contains { RootDeletion.canonicalPath($0).map { !policy.accepts($0) } ?? true }
         }
     }
 

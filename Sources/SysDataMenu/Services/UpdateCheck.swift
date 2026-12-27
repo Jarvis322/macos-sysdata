@@ -33,7 +33,7 @@ final class UpdateCheck {
 
     /// The build's own version, from the bundle rather than a constant, so it
     /// cannot drift from what was shipped.
-    static var current: String {
+    nonisolated static var current: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
     }
 

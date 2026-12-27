@@ -1,4 +1,5 @@
 import Foundation
+import RootHelperKit
 import os
 
 struct CommandResult: Sendable {
@@ -178,7 +179,7 @@ enum Shell {
     }
 
     static func shellQuote(_ path: String) -> String {
-        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        RootOperation.shellQuote(path)
     }
 
     /// Not private: which directories are searched decides whether a tool

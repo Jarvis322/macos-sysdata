@@ -71,6 +71,20 @@ PYTHON
 test -x "$app/Contents/PlugIns/SysDataWidget.appex/Contents/MacOS/SysDataWidget"
 grep -q "FreeSafeItemsIntent" "$app/Contents/Resources/Metadata.appintents/extract.actionsdata"
 codesign --verify --deep --strict "$app"
+# The root helper only works when the app and the helper each meet the
+# signing requirement the other one checks. A mismatch builds, launches and
+# then quietly falls back to the password prompt.
+helper="$app/Contents/MacOS/SysDataHelper"
+test -x "$helper"
+plutil -lint -s "$app/Contents/Library/LaunchDaemons/local.sysdata.menu.helper.plist"
+signature=$(codesign -dvv "$app" 2>&1)
+if grep -q "^Authority=Developer ID Application.*(6NK6D7LL79)" <<<"$signature"; then
+  requirement() {
+    printf '=identifier "%s" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "6NK6D7LL79"' "$1"
+  }
+  codesign --verify -R "$(requirement local.sysdata.menu)" "$app"
+  codesign --verify -R "$(requirement local.sysdata.menu.helper)" "$helper"
+fi
 architectures=$(lipo -archs "$app/Contents/MacOS/SysDataMenu")
 case "$architectures" in
   *arm64*x86_64*|*x86_64*arm64*) echo "universal: $architectures" ;;

@@ -1,4 +1,5 @@
 import Foundation
+import RootHelperKit
 
 /// Thrown instead of asking for a password in a run nobody is watching.
 struct NeedsAdministrator: LocalizedError {
@@ -44,6 +45,11 @@ enum Reclaimer {
     /// cannot delete is then reported instead of handed to `rm` as root,
     /// because a password dialog out of nowhere is not something those runs
     /// may cause.
+    ///
+    /// `throughHelper` runs the scripts in the background service instead of
+    /// behind the password prompt. Only for a batch the person has just
+    /// approved with Touch ID. Root-owned paths go the same way when
+    /// `RootDeletionPolicy` allows them, and ask for the password otherwise.
     static let uvCache = URL.home(".cache/uv")
     static let gradleCache = URL.home(".gradle/caches")
 
@@ -91,7 +97,7 @@ enum Reclaimer {
     @discardableResult
     static func perform(
         _ action: ReclaimAction, preferTrash: Bool = false, allowsAdministrator: Bool = true,
-        commandTimeout: Duration = .seconds(600)
+        throughHelper: Bool = false, commandTimeout: Duration = .seconds(600)
     ) async throws -> Bool {
         // The scan checks for running uv processes too, but a uvx tool
         // started since then would make the clean wait for its lock, or have
@@ -104,7 +110,9 @@ enum Reclaimer {
         }
         switch action {
         case .removePaths(let urls):
-            return try await remove(urls, toTrash: preferTrash, allowsAdministrator: allowsAdministrator)
+            return try await remove(
+                urls, toTrash: preferTrash, allowsAdministrator: allowsAdministrator, throughHelper: throughHelper
+            )
 
         case .emptyDirectories(let directories):
             // The Trash preference applies here too: a Review item emptied in
@@ -114,7 +122,7 @@ enum Reclaimer {
             for directory in directories where directory.exists {
                 trashed = try await remove(
                     directory.children(includeHidden: true), toTrash: preferTrash,
-                    allowsAdministrator: allowsAdministrator
+                    allowsAdministrator: allowsAdministrator, throughHelper: throughHelper
                 ) || trashed
             }
             return trashed
@@ -139,11 +147,13 @@ enum Reclaimer {
             }
             return false
 
-        case .privilegedScript(let script):
+        case .privilegedScript(let operation):
             guard allowsAdministrator else { throw NeedsAdministrator() }
-            let result = try await Shell.runPrivileged(script)
+            let result = throughHelper
+                ? try await RootHelper.run(operation)
+                : try await Shell.runPrivileged(operation.script)
             guard result.succeeded else {
-                throw CommandError(command: script, result: result.timedOut ? Self.stopped(after: Shell.privilegedTimeout) : result)
+                throw CommandError(command: operation.script, result: result.timedOut ? Self.stopped(after: Shell.privilegedTimeout) : result)
             }
             return false
 
@@ -173,7 +183,7 @@ enum Reclaimer {
             for action in actions {
                 trashed = try await perform(
                     action, preferTrash: preferTrash, allowsAdministrator: allowsAdministrator,
-                    commandTimeout: commandTimeout
+                    throughHelper: throughHelper, commandTimeout: commandTimeout
                 ) || trashed
             }
             return trashed
@@ -216,9 +226,11 @@ enum Reclaimer {
     }
 
     /// Removes each path directly when the current user owns it and falls
-    /// back to a single privileged `rm` for the rest. Returns true when at
+    /// back to the background service or a single privileged `rm` for the rest. Returns true when at
     /// least one path was trashed instead of deleted.
-    private static func remove(_ urls: [URL], toTrash: Bool, allowsAdministrator: Bool) async throws -> Bool {
+    private static func remove(
+        _ urls: [URL], toTrash: Bool, allowsAdministrator: Bool, throughHelper: Bool
+    ) async throws -> Bool {
         var needsRoot: [URL] = []
         var trashed = false
         let fileManager = FileManager.default
@@ -250,6 +262,19 @@ enum Reclaimer {
 
         guard !needsRoot.isEmpty else { return trashed }
         guard allowsAdministrator else { throw NeedsAdministrator() }
+        if throughHelper {
+            let policy = RootDeletionPolicy(user: getuid())
+            var accepted: [String] = []
+            needsRoot.removeAll { url in
+                guard let path = RootDeletion.canonicalPath(url), policy.accepts(path) else { return false }
+                accepted.append(path)
+                return true
+            }
+            if !accepted.isEmpty {
+                try await perform(.privilegedScript(.paths(accepted)), throughHelper: true)
+            }
+            guard !needsRoot.isEmpty else { return trashed }
+        }
         let script = "rm -rf " + needsRoot.map { Shell.shellQuote($0.path) }.joined(separator: " ")
         let result = try await Shell.runPrivileged(script)
         guard result.succeeded else {

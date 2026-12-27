@@ -124,9 +124,13 @@ Two grants outlive the app, because macOS keeps them rather than the app:
 If **Launch at login** was on, switch it off before uninstalling, or remove
 the entry from System Settings > General > Login Items afterwards.
 
-Nothing else is left. The app installs no privileged helper, no launch daemon
-and no kernel extension: every root action runs as a one-off `osascript`
-prompt, which is why it asks each time and shows you the command first.
+If you turned on **Use Touch ID instead of the administrator password**, turn
+it off before uninstalling: that removes the background service it added.
+
+Nothing else is left. Unless you turn that switch on, the app installs no
+privileged helper and no launch daemon, and every root action runs as a
+one-off `osascript` prompt, which is why it asks each time and shows you the
+command first. There is never a kernel extension.
 
 ## What it does
 
@@ -363,8 +367,46 @@ Two things can prompt, and both can be settled one time:
   into one script, so one password covers all of them — except a delete of
   something you do not own, which is run on its own and asks again; the
   confirmation says which case you are in rather than promising a single
-  prompt. Avoiding the prompt entirely would require a privileged helper
-  daemon, which is deliberately out of scope for a small tool.
+  prompt. macOS's prompt takes a password and not Touch ID; the optional
+  service below is the way around that.
+
+### Touch ID for root actions
+
+**Ask for Touch ID before deleting** covers what the app deletes as you. For
+the items that need root, macOS shows its own prompt, which takes only a
+password. **Use Touch ID instead of the administrator password**, under it in
+the settings menu, replaces that prompt with a background service. It is off
+until you turn it on, and then until an administrator allows it in System
+Settings > General > Login Items & Extensions.
+
+A service that runs as root deserves suspicion, so this is all of it:
+
+- **It takes no commands.** It knows seven operations: system crash reports,
+  the legacy ASL logs, the unified log store, named entries directly inside
+  `/Library/Caches`, the Command Line Tools, local snapshots, and deleting
+  the paths it is given, within the next rule.
+- **It deletes paths only where apps and developers put things:** inside
+  `/Library`, `/Applications`, `/opt`, `/usr/local`, `/Users/Shared`,
+  `/private/var/log`, `/private/var/tmp` and your own home folder. It refuses
+  what macOS or its security depends on, such as keychains, launch daemons,
+  extensions and preferences, the shared folders themselves, other people's
+  home folders and other drives. Those still ask for the password. The whole
+  list is in `RootDeletionPolicy.swift`.
+- **It never follows a symbolic link,** so swapping a folder for a link while
+  a delete runs cannot point it somewhere else.
+- **It answers only this app.** macOS checks every connection against this
+  app's identifier and the developer's Developer ID certificate. A copy you
+  build and sign yourself cannot use it and keeps the password prompt.
+- **It works only for administrators.** On a standard account it refuses.
+- **The app asks for Touch ID, an Apple Watch or your Mac password before
+  every batch.** That check is made in the app, not in the service, so the
+  service trusts the signed app to have made it.
+- **It does not stay running.** launchd starts it when the app connects, and
+  it quits after a minute with nobody connected.
+- **If it does not answer, the password prompt comes back.**
+
+The weekly clean, the Shortcuts action and `--clean` never use it. The code is
+in `Sources/RootHelperKit` and `Sources/SysDataHelper`.
 
 ### What Full Disk Access is for
 
@@ -441,8 +483,8 @@ probe measures its locations with a single filesystem enumeration
 (allocated blocks, no symlink traversal, the same numbers Finder uses) and
 returns `StorageItem`s with a name, a size, a safety level and a
 `ReclaimAction`: remove paths, empty directories, prune by age, run a tool's
-own clean command, or run a script as root through the system authorization
-dialog. Probes never mutate anything; `Reclaimer` is the only place that
+own clean command, or run one of a fixed set of scripts as root, through the
+system authorization dialog or the optional service. Probes never mutate anything; `Reclaimer` is the only place that
 deletes.
 
 The catch-all probe receives every path the other probes claimed and reports

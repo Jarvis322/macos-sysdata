@@ -18,7 +18,10 @@ struct DeleteConfirmation: View {
     /// batch, whose rows say it themselves.
     let message: String?
     let confirmTitle: String
+    /// Something here runs as root, whoever approves it.
     let needsAdministrator: Bool
+    /// macOS will ask for a password, which Touch ID cannot answer.
+    let asksForPassword: Bool
     /// Whether any item can go to the Trash, which is when the destination
     /// is the person's to choose.
     let offersDestination: Bool
@@ -101,7 +104,7 @@ struct DeleteConfirmation: View {
         return HStack(spacing: 6) {
             if safe > 0 { chip(L("%lld safe", safe), tint: .green) }
             if review > 0 { chip(L("%lld to review", review), tint: .orange) }
-            if needsAdministrator {
+            if asksForPassword {
                 chip(L("Asks for your password"), tint: .secondary, symbol: "lock.fill")
             }
         }

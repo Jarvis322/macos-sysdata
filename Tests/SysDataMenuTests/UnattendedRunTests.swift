@@ -9,7 +9,7 @@ import Testing
 @Suite struct UnattendedRunTests {
     @Test func aScriptIsRefusedInsteadOfPrompting() async {
         await #expect(throws: NeedsAdministrator.self) {
-            try await Reclaimer.perform(.privilegedScript("true"), allowsAdministrator: false)
+            try await Reclaimer.perform(.privilegedScript(.legacyLogs), allowsAdministrator: false)
         }
     }
 

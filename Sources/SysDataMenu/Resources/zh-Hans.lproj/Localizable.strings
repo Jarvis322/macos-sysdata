@@ -43,6 +43,8 @@
 "AI models and tools" = "AI 模型与工具";
 "After a second scan this shows what grew, and whether anything you deleted came back." = "再次扫描后，这里会显示哪些项目占用的空间增加了，以及已删除的项目是否重新出现。";
 "All of it is safe: it rebuilds on its own." = "全部都很安全：会自动重新生成。";
+"Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password." = "请在“系统设置”的“登录项与扩展”中允许 System Data Unpacked。在此之前，macOS 会要求输入密码。";
+"Allow it in System Settings…" = "在“系统设置”中允许…";
 "Android" = "Android";
 "App data & caches" = "应用数据与缓存";
 "Archive" = "归档";
@@ -245,6 +247,7 @@
 "Temporary files" = "临时文件";
 "That is %@ short of %@." = "距离 %2$@ 还差 %1$@。";
 "The app could not be replaced: %@" = "无法替换应用：%@";
+"The background service stopped answering, so this may not have been deleted. Scan again to check." = "后台服务停止响应，此项可能未被删除。请重新扫描以确认。";
 "The compressed copy did not match the original." = "压缩副本与原始数据不一致。";
 "The download did not finish. Nothing was installed." = "下载未完成。未安装任何内容。";
 "The download does not come from GitHub. Nothing was installed." = "下载内容并非来自 GitHub。未安装任何内容。";
@@ -258,10 +261,12 @@
 "This drive cannot store compressed files." = "此磁盘无法存储压缩文件。";
 "This is regenerated automatically when needed." = "需要时会自动重新生成。";
 "Time Machine snapshots" = "时间机器快照";
+"Touch ID for protected items: %@" = "受保护项目的触控 ID：%@";
 "Trash" = "废纸篓";
 "Untick the selected items. It deletes nothing." = "取消选中所选项目。不会删除任何内容。";
 "Unusual storage growth" = "存储空间异常增长";
 "Update" = "更新";
+"Use Touch ID instead of the administrator password" = "使用触控 ID 代替管理员密码";
 "Use a window instead" = "改用窗口";
 "Usually %@, now %@" = "通常 %@，现在 %@";
 "Version %@ is available." = "版本 %@ 现已可用。";
@@ -279,6 +284,7 @@
 "different developer" = "签名开发者不一致";
 "iOS device backups" = "iOS 设备备份";
 "macOS is not allowing notifications from this app. Turn them on in System Settings > Notifications." = "macOS 当前不允许此应用发送通知。请在“系统设置”>“通知”中开启通知。";
+"macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings." = "macOS 自带的密码提示不支持触控 ID。开启后会添加一个小型后台服务，在你用触控 ID 批准后删除需要 root 权限的项目。macOS 自身依赖的文件夹不在其内，仍会要求输入密码。管理员需要在“系统设置”中允许一次。";
 "of build output for %lld projects" = "%lld 个项目的构建产物";
 "of build output for 1 project" = "1 个项目的构建产物";
 "safe to free now" = "现在可安全释放";

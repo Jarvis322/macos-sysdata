@@ -1,4 +1,5 @@
 import Foundation
+import RootHelperKit
 import Testing
 
 @testable import SysDataMenu
@@ -9,10 +10,7 @@ import Testing
 /// and was reported as a failure, though everything removable was gone.
 struct SystemCachesTests {
     @Test func theScriptNamesEachPathInsteadOfGlobbing() {
-        let script = SystemProbe.removeScript(for: [
-            URL(fileURLWithPath: "/Library/Caches/com.example.one"),
-            URL(fileURLWithPath: "/Library/Caches/com.example.two"),
-        ])
+        let script = RootOperation.systemCaches(["com.example.one", "com.example.two"]).script
 
         #expect(script == "rm -rf '/Library/Caches/com.example.one' '/Library/Caches/com.example.two'")
         #expect(!script.contains("*"))
@@ -41,9 +39,7 @@ struct SystemCachesTests {
     }
 
     @Test func aPathWithAQuoteOrASpaceStaysOnePath() {
-        let script = SystemProbe.removeScript(for: [
-            URL(fileURLWithPath: "/Library/Caches/it's here"),
-        ])
+        let script = RootOperation.systemCaches(["it's here"]).script
 
         #expect(script == #"rm -rf '/Library/Caches/it'\''s here'"#)
     }

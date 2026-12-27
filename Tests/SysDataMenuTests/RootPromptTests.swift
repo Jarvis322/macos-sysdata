@@ -40,7 +40,7 @@ import Testing
     /// Privileged scripts are combined into one script by the batch, so they
     /// need the password once between them.
     @Test func privilegedScriptsAskOnceBetweenThem() {
-        let action = ReclaimAction.privilegedScript("rm -rf /Library/Logs/x")
+        let action = ReclaimAction.privilegedScript(.systemCrashReports)
         #expect(action.needsAdministrator)
         #expect(!action.asksForThePasswordSeparately)
     }

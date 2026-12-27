@@ -111,6 +111,32 @@ cat > "$widget/Contents/Info.plist" <<WIDGET
 </plist>
 WIDGET
 
+# The optional root helper: its executable beside the app's, and the launchd
+# job SMAppService registers. Started only when the app connects to it.
+helper_id="local.sysdata.menu.helper"
+helper="$bundle/Contents/MacOS/SysDataHelper"
+cp "$bin_path/SysDataHelper" "$helper"
+mkdir -p "$bundle/Contents/Library/LaunchDaemons"
+cat > "$bundle/Contents/Library/LaunchDaemons/$helper_id.plist" <<HELPER
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>$helper_id</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/SysDataHelper</string>
+	<key>MachServices</key>
+	<dict>
+		<key>$helper_id</key>
+		<true/>
+	</dict>
+	<key>AssociatedBundleIdentifiers</key>
+	<string>local.sysdata.menu</string>
+</dict>
+</plist>
+HELPER
+
 [ -f "$root/assets/AppIcon.icns" ] || "$root/scripts/make-icon.sh"
 cp "$root/assets/AppIcon.icns" "$bundle/Contents/Resources/AppIcon.icns"
 
@@ -191,10 +217,12 @@ if [ -n "$identity" ]; then
   # carry the team-prefixed app group the widget reads the last scan from.
   codesign --force --options runtime --timestamp --sign "$identity" \
     --entitlements "$root/scripts/entitlements/widget.entitlements" "$widget"
+  codesign --force --options runtime --timestamp --sign "$identity" --identifier "$helper_id" "$helper"
   codesign --force --options runtime --timestamp --sign "$identity" --identifier local.sysdata.menu \
     --entitlements "$root/scripts/entitlements/app.entitlements" "$bundle"
   echo "Signed with: $identity"
 else
+  codesign --force --sign - --identifier "$helper_id" "$helper"
   codesign --force --sign - "$bundle"
   echo "warning: no code-signing certificate found; ad-hoc signed." >&2
   echo "         Privacy grants will reset on every rebuild." >&2

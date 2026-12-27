@@ -43,6 +43,8 @@
 "AI models and tools" = "AI 모델 및 도구";
 "After a second scan this shows what grew, and whether anything you deleted came back." = "두 번째로 검사하면 무엇이 늘어났는지, 삭제한 항목이 다시 생겼는지 확인할 수 있습니다.";
 "All of it is safe: it rebuilds on its own." = "모두 안전합니다. 저절로 다시 만들어집니다.";
+"Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password." = "시스템 설정의 로그인 항목 및 확장 프로그램에서 System Data Unpacked를 허용하세요. 그때까지는 macOS가 암호를 요청합니다.";
+"Allow it in System Settings…" = "시스템 설정에서 허용…";
 "Android" = "Android";
 "App data & caches" = "앱 데이터 및 캐시";
 "Archive" = "보관";
@@ -245,6 +247,7 @@
 "Temporary files" = "임시 파일";
 "That is %@ short of %@." = "목표 %2$@보다 %1$@ 부족합니다.";
 "The app could not be replaced: %@" = "앱을 교체할 수 없습니다: %@";
+"The background service stopped answering, so this may not have been deleted. Scan again to check." = "백그라운드 서비스가 응답하지 않아 삭제되지 않았을 수 있습니다. 다시 스캔하여 확인하세요.";
 "The compressed copy did not match the original." = "압축된 사본이 원본과 일치하지 않았습니다.";
 "The download did not finish. Nothing was installed." = "다운로드가 완료되지 않았습니다. 설치된 항목이 없습니다.";
 "The download does not come from GitHub. Nothing was installed." = "다운로드가 GitHub에서 온 것이 아닙니다. 설치된 항목이 없습니다.";
@@ -258,10 +261,12 @@
 "This drive cannot store compressed files." = "이 드라이브는 압축 파일을 저장할 수 없습니다.";
 "This is regenerated automatically when needed." = "필요할 때 자동으로 다시 생성됩니다.";
 "Time Machine snapshots" = "Time Machine 스냅샷";
+"Touch ID for protected items: %@" = "보호된 항목용 Touch ID: %@";
 "Trash" = "휴지통";
 "Untick the selected items. It deletes nothing." = "선택한 항목의 체크를 해제합니다. 아무것도 삭제되지 않습니다.";
 "Unusual storage growth" = "비정상적인 저장 공간 증가";
 "Update" = "업데이트";
+"Use Touch ID instead of the administrator password" = "관리자 암호 대신 Touch ID 사용";
 "Use a window instead" = "창으로 사용";
 "Usually %@, now %@" = "보통 %@, 지금 %@";
 "Version %@ is available." = "버전 %@을(를) 사용할 수 있습니다.";
@@ -279,6 +284,7 @@
 "different developer" = "다른 개발자";
 "iOS device backups" = "iOS 기기 백업";
 "macOS is not allowing notifications from this app. Turn them on in System Settings > Notifications." = "macOS에서 이 앱의 알림을 허용하지 않고 있습니다. 시스템 설정 > 알림에서 켜세요.";
+"macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings." = "macOS의 암호 요청 창은 Touch ID를 지원하지 않습니다. 이 옵션은 Touch ID로 승인한 후 root 권한이 필요한 항목을 삭제하는 작은 백그라운드 서비스를 추가합니다. macOS 자체에 필요한 폴더는 제외되며 계속 암호를 요청합니다. 관리자가 시스템 설정에서 한 번 허용해야 합니다.";
 "of build output for %lld projects" = "%lld개 프로젝트의 빌드 결과물";
 "of build output for 1 project" = "1개 프로젝트의 빌드 결과물";
 "safe to free now" = "지금 안전하게 확보 가능";

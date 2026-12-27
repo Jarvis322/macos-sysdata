@@ -82,7 +82,7 @@ import Testing
     /// The password prompt comes first and stops everything when dismissed,
     /// so Touch ID before it is the same question asked twice.
     @Test func touchIDIsSkippedOnlyWhenThePasswordComesFirst() {
-        let script = item("logs", action: .privilegedScript("log erase --all"))
+        let script = item("logs", action: .privilegedScript(.unifiedLogStore))
         let cache = item("cache", action: .removePaths([URL(fileURLWithPath: "/tmp/x")]))
         #expect(ScanModel.passwordGuardsWholeBatch([cache, script]))
         #expect(!ScanModel.passwordGuardsWholeBatch([cache]))

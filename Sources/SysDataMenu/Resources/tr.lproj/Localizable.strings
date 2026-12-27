@@ -43,6 +43,8 @@
 "AI models and tools" = "Yapay zekâ modelleri ve araçları";
 "After a second scan this shows what grew, and whether anything you deleted came back." = "İkinci taramadan sonra burada ne büyüdüğü ve sildiğin bir şeyin geri gelip gelmediği görünür.";
 "All of it is safe: it rebuilds on its own." = "Hepsi güvenli: kendiliğinden yeniden oluşur.";
+"Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password." = "Sistem Ayarları'ndaki giriş öğeleri ve genişletmeler bölümünde System Data Unpacked'e izin ver. O zamana kadar macOS parolanı sorar.";
+"Allow it in System Settings…" = "Sistem Ayarları'nda izin ver…";
 "Android" = "Android";
 "App data & caches" = "Uygulama verileri ve önbellekler";
 "Archive" = "Arşivle";
@@ -245,6 +247,7 @@
 "Temporary files" = "Geçici dosyalar";
 "That is %@ short of %@." = "Bu, %2$@ hedefinden %1$@ eksik.";
 "The app could not be replaced: %@" = "Uygulama değiştirilemedi: %@";
+"The background service stopped answering, so this may not have been deleted. Scan again to check." = "Arka plan servisi yanıt vermeyi bıraktı, bu yüzden silinmemiş olabilir. Emin olmak için yeniden tara.";
 "The compressed copy did not match the original." = "Sıkıştırılmış kopya orijinalle eşleşmedi.";
 "The download did not finish. Nothing was installed." = "İndirme tamamlanmadı. Hiçbir şey kurulmadı.";
 "The download does not come from GitHub. Nothing was installed." = "İndirilen dosya GitHub'dan gelmiyor. Hiçbir şey kurulmadı.";
@@ -258,10 +261,12 @@
 "This drive cannot store compressed files." = "Bu disk sıkıştırılmış dosya saklayamıyor.";
 "This is regenerated automatically when needed." = "Gerektiğinde kendiliğinden yeniden oluşturulur.";
 "Time Machine snapshots" = "Time Machine anlık görüntüleri";
+"Touch ID for protected items: %@" = "Korumalı öğeler için Touch ID: %@";
 "Trash" = "Çöp Sepeti";
 "Untick the selected items. It deletes nothing." = "Seçili öğelerin işaretini kaldırır. Hiçbir şey silmez.";
 "Unusual storage growth" = "Olağandışı depolama büyümesi";
 "Update" = "Güncelle";
+"Use Touch ID instead of the administrator password" = "Yönetici parolası yerine Touch ID kullan";
 "Use a window instead" = "Pencere olarak kullan";
 "Usually %@, now %@" = "Normalde %@, şimdi %@";
 "Version %@ is available." = "%@ sürümü yayınlandı.";
@@ -279,6 +284,7 @@
 "different developer" = "farklı geliştirici";
 "iOS device backups" = "iOS aygıt yedekleri";
 "macOS is not allowing notifications from this app. Turn them on in System Settings > Notifications." = "macOS bu uygulamanın bildirimlerine izin vermiyor. Sistem Ayarları > Bildirimler'den açabilirsin.";
+"macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings." = "macOS'in kendi parola penceresi Touch ID kabul etmez. Bu seçenek, root yetkisi gereken öğeleri sen Touch ID ile onayladıktan sonra silen küçük bir arka plan servisi ekler. macOS'in kendisinin ihtiyaç duyduğu klasörler bunun dışındadır ve parola sormaya devam eder. Bir yöneticinin Sistem Ayarları'nda bir kez izin vermesi gerekir.";
 "of build output for %lld projects" = "derleme çıktısı, %lld proje için";
 "of build output for 1 project" = "derleme çıktısı, 1 proje için";
 "safe to free now" = "şimdi güvenle silinebilir";

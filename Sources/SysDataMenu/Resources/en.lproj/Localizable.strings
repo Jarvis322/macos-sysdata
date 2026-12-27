@@ -43,6 +43,8 @@
 "AI models and tools" = "AI models and tools";
 "After a second scan this shows what grew, and whether anything you deleted came back." = "After a second scan this shows what grew, and whether anything you deleted came back.";
 "All of it is safe: it rebuilds on its own." = "All of it is safe: it rebuilds on its own.";
+"Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password." = "Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password.";
+"Allow it in System Settings…" = "Allow it in System Settings…";
 "Android" = "Android";
 "App data & caches" = "App data & caches";
 "Archive" = "Archive";
@@ -245,6 +247,7 @@
 "Temporary files" = "Temporary files";
 "That is %@ short of %@." = "That is %@ short of %@.";
 "The app could not be replaced: %@" = "The app could not be replaced: %@";
+"The background service stopped answering, so this may not have been deleted. Scan again to check." = "The background service stopped answering, so this may not have been deleted. Scan again to check.";
 "The compressed copy did not match the original." = "The compressed copy did not match the original.";
 "The download did not finish. Nothing was installed." = "The download did not finish. Nothing was installed.";
 "The download does not come from GitHub. Nothing was installed." = "The download does not come from GitHub. Nothing was installed.";
@@ -258,10 +261,12 @@
 "This drive cannot store compressed files." = "This drive cannot store compressed files.";
 "This is regenerated automatically when needed." = "This is regenerated automatically when needed.";
 "Time Machine snapshots" = "Time Machine snapshots";
+"Touch ID for protected items: %@" = "Touch ID for protected items: %@";
 "Trash" = "Trash";
 "Untick the selected items. It deletes nothing." = "Untick the selected items. It deletes nothing.";
 "Unusual storage growth" = "Unusual storage growth";
 "Update" = "Update";
+"Use Touch ID instead of the administrator password" = "Use Touch ID instead of the administrator password";
 "Use a window instead" = "Use a window instead";
 "Usually %@, now %@" = "Usually %@, now %@";
 "Version %@ is available." = "Version %@ is available.";
@@ -279,6 +284,7 @@
 "different developer" = "different developer";
 "iOS device backups" = "iOS device backups";
 "macOS is not allowing notifications from this app. Turn them on in System Settings > Notifications." = "macOS is not allowing notifications from this app. Turn them on in System Settings > Notifications.";
+"macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings." = "macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings.";
 "of build output for %lld projects" = "of build output for %lld projects";
 "of build output for 1 project" = "of build output for 1 project";
 "safe to free now" = "safe to free now";

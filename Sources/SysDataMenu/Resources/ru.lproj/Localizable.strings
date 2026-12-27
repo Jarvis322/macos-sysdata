@@ -43,6 +43,8 @@
 "AI models and tools" = "Модели и инструменты ИИ";
 "After a second scan this shows what grew, and whether anything you deleted came back." = "После повторного сканирования здесь будет видно, что выросло и не вернулось ли что-то из удалённого.";
 "All of it is safe: it rebuilds on its own." = "Всё безопасно: восстановится само.";
+"Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password." = "Разрешите System Data Unpacked в разделе «Объекты входа и расширения» Системных настроек. До этого macOS будет запрашивать пароль.";
+"Allow it in System Settings…" = "Разрешить в Системных настройках…";
 "Android" = "Android";
 "App data & caches" = "Данные и кэши приложений";
 "Archive" = "Архивировать";
@@ -245,6 +247,7 @@
 "Temporary files" = "Временные файлы";
 "That is %@ short of %@." = "Не хватает %1$@ до %2$@.";
 "The app could not be replaced: %@" = "Не удалось заменить приложение: %@";
+"The background service stopped answering, so this may not have been deleted. Scan again to check." = "Фоновая служба перестала отвечать, поэтому объект мог не удалиться. Выполните сканирование ещё раз, чтобы проверить.";
 "The compressed copy did not match the original." = "Сжатая копия не совпала с оригиналом.";
 "The download did not finish. Nothing was installed." = "Загрузка не завершилась. Ничего не установлено.";
 "The download does not come from GitHub. Nothing was installed." = "Загрузка получена не с GitHub. Ничего не установлено.";
@@ -258,10 +261,12 @@
 "This drive cannot store compressed files." = "Этот диск не поддерживает сжатые файлы.";
 "This is regenerated automatically when needed." = "Это создаётся заново автоматически при необходимости.";
 "Time Machine snapshots" = "Снимки Time Machine";
+"Touch ID for protected items: %@" = "Touch ID для защищённых объектов: %@";
 "Trash" = "Корзина";
 "Untick the selected items. It deletes nothing." = "Снимите отметки с выбранных элементов. Это ничего не удаляет.";
 "Unusual storage growth" = "Необычный рост хранилища";
 "Update" = "Обновить";
+"Use Touch ID instead of the administrator password" = "Использовать Touch ID вместо пароля администратора";
 "Use a window instead" = "Использовать окно";
 "Usually %@, now %@" = "Обычно %@, сейчас %@";
 "Version %@ is available." = "Доступна версия %@.";
@@ -279,6 +284,7 @@
 "different developer" = "другой разработчик";
 "iOS device backups" = "Резервные копии устройств iOS";
 "macOS is not allowing notifications from this app. Turn them on in System Settings > Notifications." = "macOS не разрешает этому приложению отправлять уведомления. Включите их в разделе «Системные настройки» > «Уведомления».";
+"macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings." = "Запрос пароля macOS не поддерживает Touch ID. Этот параметр добавляет небольшую фоновую службу, которая удаляет объекты, требующие прав root, после подтверждения через Touch ID. Папки, от которых зависит сама macOS, исключены и по-прежнему требуют пароль. Администратор должен один раз разрешить службу в Системных настройках.";
 "of build output for %lld projects" = "результатов сборки для проектов: %lld";
 "of build output for 1 project" = "результатов сборки для 1 проекта";
 "safe to free now" = "можно освободить сейчас";

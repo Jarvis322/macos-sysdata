@@ -22,7 +22,7 @@ import Testing
 
     /// The one the disclosure exists for.
     @Test func aPrivilegedScriptIsShownVerbatimAndFlagged() {
-        let action = ReclaimAction.privilegedScript("rm -rf '/Library/Caches/x'")
+        let action = ReclaimAction.privilegedScript(.systemCaches(["x"]))
         #expect(action.needsAdministrator)
         let line = try! #require(action.plan.first)
         #expect(line.contains("rm -rf '/Library/Caches/x'"), "the command must not be summarised away")
@@ -32,7 +32,7 @@ import Testing
         let action = ReclaimAction.steps([
             .shutdownSimulators,
             .removePaths([URL(fileURLWithPath: "/tmp/a")]),
-            .privilegedScript("rm -rf /tmp/b"),
+            .privilegedScript(.legacyLogs),
         ])
         #expect(action.plan.count == 3)
         #expect(action.needsAdministrator, "a batch that needs a password must say so")

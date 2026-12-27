@@ -22,7 +22,7 @@ struct SnapshotProbe: StorageProbe {
             detail: "Hidden APFS snapshots kept between Time Machine runs. Size is not reported by APFS; the next backup recreates one.",
             sizeBytes: nil,
             safety: .safe,
-            action: .privilegedScript("tmutil deletelocalsnapshots / ; tmutil thinlocalsnapshots / 9999999999999 4")
+            action: .privilegedScript(.localSnapshots)
         )]
     }
 }

@@ -43,6 +43,8 @@
 "AI models and tools" = "KI-Modelle und -Werkzeuge";
 "After a second scan this shows what grew, and whether anything you deleted came back." = "Nach einem zweiten Scan zeigt dies, was gewachsen ist und ob etwas von dem, was du gelöscht hast, zurückgekommen ist.";
 "All of it is safe: it rebuilds on its own." = "Alles ist unbedenklich: Es entsteht von selbst neu.";
+"Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password." = "Erlaube System Data Unpacked in den Systemeinstellungen unter „Anmeldeobjekte & Erweiterungen“. Bis dahin fragt macOS nach deinem Passwort.";
+"Allow it in System Settings…" = "In den Systemeinstellungen erlauben …";
 "Android" = "Android";
 "App data & caches" = "App-Daten & Caches";
 "Archive" = "Archivieren";
@@ -245,6 +247,7 @@
 "Temporary files" = "Temporäre Dateien";
 "That is %@ short of %@." = "Das sind %1$@ weniger als %2$@.";
 "The app could not be replaced: %@" = "Die App konnte nicht ersetzt werden: %@";
+"The background service stopped answering, so this may not have been deleted. Scan again to check." = "Der Hintergrunddienst antwortet nicht mehr, daher wurde dies möglicherweise nicht gelöscht. Scanne erneut, um es zu prüfen.";
 "The compressed copy did not match the original." = "Die komprimierte Kopie stimmte nicht mit dem Original überein.";
 "The download did not finish. Nothing was installed." = "Der Download wurde nicht abgeschlossen. Es wurde nichts installiert.";
 "The download does not come from GitHub. Nothing was installed." = "Der Download stammt nicht von GitHub. Es wurde nichts installiert.";
@@ -258,10 +261,12 @@
 "This drive cannot store compressed files." = "Dieses Laufwerk kann keine komprimierten Dateien speichern.";
 "This is regenerated automatically when needed." = "Dies wird bei Bedarf automatisch neu erzeugt.";
 "Time Machine snapshots" = "Time Machine-Snapshots";
+"Touch ID for protected items: %@" = "Touch ID für geschützte Objekte: %@";
 "Trash" = "Papierkorb";
 "Untick the selected items. It deletes nothing." = "Deaktiviere die Häkchen bei den ausgewählten Elementen. Dabei wird nichts gelöscht.";
 "Unusual storage growth" = "Ungewöhnliches Speicherwachstum";
 "Update" = "Aktualisieren";
+"Use Touch ID instead of the administrator password" = "Touch ID statt Administratorpasswort verwenden";
 "Use a window instead" = "Lieber ein Fenster";
 "Usually %@, now %@" = "Üblich %@, jetzt %@";
 "Version %@ is available." = "Version %@ ist verfügbar.";
@@ -279,6 +284,7 @@
 "different developer" = "anderer Entwickler";
 "iOS device backups" = "iOS-Gerätesicherungen";
 "macOS is not allowing notifications from this app. Turn them on in System Settings > Notifications." = "macOS lässt keine Mitteilungen von dieser App zu. Aktiviere sie in den Systemeinstellungen > Mitteilungen.";
+"macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings." = "Die Passwortabfrage von macOS akzeptiert kein Touch ID. Dies fügt einen kleinen Hintergrunddienst hinzu, der Objekte, die Root-Rechte brauchen, nach deiner Bestätigung mit Touch ID löscht. Ordner, die macOS selbst braucht, sind ausgenommen und fragen weiter nach dem Passwort. Ein Administrator muss den Dienst einmal in den Systemeinstellungen erlauben.";
 "of build output for %lld projects" = "Build-Ausgaben für %lld Projekte";
 "of build output for 1 project" = "Build-Ausgaben für 1 Projekt";
 "safe to free now" = "jetzt sicher freizugeben";

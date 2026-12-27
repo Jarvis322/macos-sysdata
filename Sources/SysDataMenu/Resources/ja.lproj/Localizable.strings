@@ -43,6 +43,8 @@
 "AI models and tools" = "AI モデルとツール";
 "After a second scan this shows what grew, and whether anything you deleted came back." = "2 回目以降のスキャンで、何が増えたか、削除したものが戻っていないかを表示します。";
 "All of it is safe: it rebuilds on its own." = "すべて安全です。自動で再生成されます。";
+"Allow System Data Unpacked under Login Items & Extensions in System Settings. Until then, macOS asks for your password." = "システム設定の「ログイン項目と機能拡張」でSystem Data Unpackedを許可してください。それまではmacOSがパスワードを求めます。";
+"Allow it in System Settings…" = "システム設定で許可…";
 "Android" = "Android";
 "App data & caches" = "Appのデータとキャッシュ";
 "Archive" = "アーカイブ";
@@ -245,6 +247,7 @@
 "Temporary files" = "一時ファイル";
 "That is %@ short of %@." = "目標の %2$@ に対して %1$@ 足りません。";
 "The app could not be replaced: %@" = "Appを置き換えられませんでした：%@";
+"The background service stopped answering, so this may not have been deleted. Scan again to check." = "バックグラウンドサービスが応答しなくなったため、削除されていない可能性があります。もう一度スキャンして確認してください。";
 "The compressed copy did not match the original." = "圧縮コピーが元のデータと一致しませんでした。";
 "The download did not finish. Nothing was installed." = "ダウンロードが完了しませんでした。何もインストールされていません。";
 "The download does not come from GitHub. Nothing was installed." = "ダウンロード元が GitHub ではありません。何もインストールされていません。";
@@ -258,10 +261,12 @@
 "This drive cannot store compressed files." = "このドライブは圧縮ファイルを保存できません。";
 "This is regenerated automatically when needed." = "これは必要に応じて自動的に再生成されます。";
 "Time Machine snapshots" = "Time Machine スナップショット";
+"Touch ID for protected items: %@" = "保護された項目のTouch ID：%@";
 "Trash" = "ゴミ箱";
 "Untick the selected items. It deletes nothing." = "選択した項目のチェックを外します。何も削除しません。";
 "Unusual storage growth" = "ストレージの異常な増加";
 "Update" = "アップデート";
+"Use Touch ID instead of the administrator password" = "管理者パスワードの代わりにTouch IDを使用";
 "Use a window instead" = "ウインドウを使う";
 "Usually %@, now %@" = "通常 %@、現在 %@";
 "Version %@ is available." = "バージョン %@ が利用可能です。";
@@ -279,6 +284,7 @@
 "different developer" = "別の開発元";
 "iOS device backups" = "iOSデバイスのバックアップ";
 "macOS is not allowing notifications from this app. Turn them on in System Settings > Notifications." = "macOS がこのAppの通知を許可していません。システム設定 > 通知 で有効にしてください。";
+"macOS's own password prompt does not take Touch ID. This adds a small background service that deletes items that need root after you approve with Touch ID. Folders macOS itself depends on are left out and still ask for the password. An administrator has to allow it once in System Settings." = "macOS標準のパスワード画面はTouch IDに対応していません。オンにすると、root権限が必要な項目をTouch IDでの承認後に削除する小さなバックグラウンドサービスが追加されます。macOS自体が必要とするフォルダは対象外で、引き続きパスワードを求めます。管理者がシステム設定で一度許可する必要があります。";
 "of build output for %lld projects" = "%lld 件のプロジェクトのビルド出力";
 "of build output for 1 project" = "1 件のプロジェクトのビルド出力";
 "safe to free now" = "今すぐ安全に解放可能";
