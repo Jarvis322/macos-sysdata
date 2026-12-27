@@ -5,6 +5,22 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.17.0 — 2026-12-27
+
+- **Touch ID for items that need root.** macOS asks for a password, and
+  never for Touch ID, before it lets an app delete something as root, so
+  Touch ID stayed silent for system logs, caches and snapshots even with
+  "Ask for Touch ID before deleting" on (#38). A new setting under that
+  one, "Use Touch ID instead of the administrator password", hands those
+  deletes to a small background service after you approve with Touch ID.
+  It is off by default, and an administrator has to allow it once in
+  System Settings.
+- **What that service will not do.** It runs no commands it is sent,
+  answers only this app and only for administrators, never follows a
+  symbolic link, and quits when nobody is using it. Folders macOS itself
+  depends on, other people's home folders and other drives are out of its
+  reach and still ask for the password. The README lists all of it.
+
 ## v1.16.1 — 2026-12-25
 
 - **More room for the list.** While a category is open, the overview
