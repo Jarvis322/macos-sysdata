@@ -64,7 +64,10 @@ enum RootHelper {
         return await isReady(over: connect())
     }
 
-    static func isReady(over connection: NSXPCConnection, timeout: TimeInterval = 5) async -> Bool {
+    /// A service that is missing or refused fails at once, so the wait is only
+    /// ever used up on a busy Mac. Five seconds ran out during a scan, and the
+    /// password prompt came back for no visible reason.
+    static func isReady(over connection: NSXPCConnection, timeout: TimeInterval = 30) async -> Bool {
         let answer: (version: Int, allowed: Bool)? = await ask(connection, timeout: timeout) { helper, reply in
             helper.status { reply(($0, $1)) }
         }
