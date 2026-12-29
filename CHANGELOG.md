@@ -5,6 +5,17 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.18.0 — 2026-12-29
+
+- **A panel as tall as you like.** Drag the handle at the bottom of the
+  menu bar panel to make it taller or shorter, down to the edge of the
+  screen. The height is remembered, and a double-click on the handle
+  resets it.
+- **Keep the overview folded.** The arrow on the overview card folds it
+  to one line and leaves it that way, even with no category open. In
+  languages with long button titles, "Free up…" on the folded card is
+  now an icon when there is no room for its name.
+
 ## v1.17.0 — 2026-12-27
 
 - **Touch ID for items that need root.** macOS asks for a password, and
