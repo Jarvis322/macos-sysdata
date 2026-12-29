@@ -5,6 +5,13 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.18.1 — 2026-12-29
+
+- **Easier to read.** The labels on the orange "Free…" and green "Select
+  safe" buttons are now black: white on those colours was about 2:1,
+  where WCAG asks for 4.5:1. The text on notice cards is stronger, and
+  the faintest small print is a step darker.
+
 ## v1.18.0 — 2026-12-29
 
 - **A panel as tall as you like.** Drag the handle at the bottom of the
