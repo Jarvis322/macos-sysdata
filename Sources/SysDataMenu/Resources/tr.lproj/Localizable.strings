@@ -104,12 +104,14 @@
 "Don't show this item again" = "Bu kalemi bir daha gösterme";
 "Download" = "İndir";
 "Downloads again" = "Yeniden indirilir";
+"Drag to make the panel taller or shorter. Double-click to reset it." = "Paneli uzatmak veya kısaltmak için sürükle. Sıfırlamak için çift tıkla.";
 "Empty folder" = "Boş klasör";
 "Empty the Trash…" = "Çöp Sepeti'ni boşalt…";
 "Everything this app can free is %@" = "Bu uygulamanın boşaltabileceği her şey %@";
 "Expand %@" = "%@ kategorisini genişlet";
 "Expand all" = "Tümünü genişlet";
 "Filter" = "Filtrele";
+"Fold the disk overview" = "Disk özetini katla";
 "Forget everything" = "Hepsini unut";
 "Free" = "Boş";
 "Free %@" = "%@ boşalt";
@@ -187,6 +189,7 @@
 "Other large folders" = "Diğer büyük klasörler";
 "Over time" = "Zaman içinde";
 "Package managers" = "Paket yöneticileri";
+"Panel height" = "Panel yüksekliği";
 "Plan to free %@" = "%@ yer açma planı";
 "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "uvx ile başlatılan programlar çalışıyor ve bu önbelleği kullanıyor, bu yüzden dokunulmadı. Onları kapatıp yeniden dene.";
 "Project build folders" = "Proje derleme klasörleri";
@@ -223,6 +226,7 @@
 "Show in menu bar" = "Menü çubuğunda göster";
 "Show largest entries" = "En büyük girdileri göster";
 "Show the commands that run as administrator" = "Yönetici olarak çalışacak komutları göster";
+"Show the disk overview" = "Disk özetini göster";
 "Shrink" = "Küçült";
 "Shrink %@ without deleting" = "%@ öğesini silmeden küçült";
 "Shrink %lld items" = "%lld kalemi küçült";

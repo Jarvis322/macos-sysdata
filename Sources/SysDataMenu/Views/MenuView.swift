@@ -1063,6 +1063,8 @@ private struct HeaderCollapseButton: View {
 private struct OverviewCardSection: View {
     let model: ScanModel
     let freedFlash: Int64?
+    /// The person folded the card, whatever is open in the list.
+    @AppStorage("foldsOverview") private var foldsOverview = false
 
     private var pulseText: String {
         let size = model.measuredBytes.byteString
@@ -1090,7 +1092,11 @@ private struct OverviewCardSection: View {
             justFreed: freedFlash,
             trend: model.keepsHistory ? model.history.scans.suffix(30).map(\.totalBytes) : [],
             animatesUpdates: !model.isScanning,
-            isCompact: !model.areAllListedCategoriesCollapsed
+            isCompact: foldsOverview || !model.areAllListedCategoriesCollapsed,
+            // An open category folds the card by itself, so there is nothing
+            // to unfold until the categories are closed.
+            canFold: model.areAllListedCategoriesCollapsed,
+            onFold: { foldsOverview.toggle() }
         )
         .equatable()
     }
@@ -1561,24 +1567,5 @@ private struct FooterSection: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .accessibilityLabel(L("Open x.com/yigitech"))
-    }
-}
-
-/// Fixed for the popover, floored for the window.
-private struct PanelSize: ViewModifier {
-    let presentation: MenuView.Presentation
-
-    func body(content: Content) -> some View {
-        switch presentation {
-        case .menuBar: content.frame(width: 460, height: 640)
-        case .window:
-            // The header sits under the transparent title bar on its own
-            // padding. Whether the title bar also counts as safe area depends
-            // on the macOS and SDK the app meets, and on macOS 27 the two
-            // added up to an empty band above the title.
-            content
-                .frame(minWidth: 460, minHeight: 520)
-                .ignoresSafeArea(.container, edges: .top)
-        }
     }
 }

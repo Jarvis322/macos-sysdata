@@ -37,9 +37,12 @@ struct DiskOverview: View, Equatable {
     /// does not continuously animate frames while the user scrolls.
     var animatesUpdates = true
     /// One line instead of the ring, the legend and the trend, while a
-    /// category is open: in the fixed-height panel the card otherwise left
-    /// an open category a few rows of room. The number and both actions stay.
+    /// category is open or when the person folded it: the full card leaves an
+    /// open category a few rows of room. The number and both actions stay.
     var isCompact = false
+    /// Whether folding is the person's to choose right now.
+    var canFold = false
+    var onFold: () -> Void = {}
 
     nonisolated static func == (lhs: DiskOverview, rhs: DiskOverview) -> Bool {
         lhs.safe == rhs.safe
@@ -57,6 +60,7 @@ struct DiskOverview: View, Equatable {
             && lhs.trend == rhs.trend
             && lhs.animatesUpdates == rhs.animatesUpdates
             && lhs.isCompact == rhs.isCompact
+            && lhs.canFold == rhs.canFold
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -102,7 +106,7 @@ struct DiskOverview: View, Equatable {
                         ring
                             .frame(width: 128, height: 128)
                         VStack(alignment: .leading, spacing: 10) {
-                            actions
+                            actions(planTitle: true)
                             legend
                         }
                     }
@@ -204,12 +208,36 @@ struct DiskOverview: View, Equatable {
                     .foregroundStyle(justFreed == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.green))
             }
             .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
-            actions
+            // The titles run long in some languages. "Free up…" gives up its
+            // own first; only then is one cut.
+            ViewThatFits(in: .horizontal) {
+                actions(planTitle: true)
+                actions(planTitle: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            foldButton
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    @ViewBuilder
+    private var foldButton: some View {
+        if canFold {
+            let title = isCompact ? L("Show the disk overview") : L("Fold the disk overview")
+            Button(action: onFold) {
+                Image(systemName: isCompact ? "chevron.down" : "chevron.up")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .help(title)
+        }
     }
 
     private func style(for slice: Slice) -> AnyShapeStyle {
@@ -229,7 +257,7 @@ struct DiskOverview: View, Equatable {
 
     // MARK: Actions
 
-    private var actions: some View {
+    private func actions(planTitle: Bool) -> some View {
         HStack(spacing: 8) {
             Button(allSafeSelected ? L("Deselect safe") : L("Select safe"), action: onSelectSafe)
                 .buttonStyle(.borderedProminent)
@@ -241,7 +269,11 @@ struct DiskOverview: View, Equatable {
                     Button(L("Free up %@", bytes.byteString)) { onPlan(bytes) }
                 }
             } label: {
-                Label(L("Free up…"), systemImage: "target")
+                if planTitle {
+                    Label(L("Free up…"), systemImage: "target")
+                } else {
+                    Label(L("Free up…"), systemImage: "target").labelStyle(.iconOnly)
+                }
             }
             .menuStyle(.borderlessButton)
             .controlSize(.small)
@@ -358,6 +390,7 @@ struct DiskOverview: View, Equatable {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
+                foldButton
             }
             .font(.caption)
             .foregroundStyle(.secondary)

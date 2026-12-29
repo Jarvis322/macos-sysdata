@@ -104,12 +104,14 @@
 "Don't show this item again" = "不再显示此项目";
 "Download" = "下载";
 "Downloads again" = "需重新下载";
+"Drag to make the panel taller or shorter. Double-click to reset it." = "拖动可调整面板高度。双击可恢复默认。";
 "Empty folder" = "空文件夹";
 "Empty the Trash…" = "清倒废纸篓…";
 "Everything this app can free is %@" = "此应用能释放的全部空间为 %@";
 "Expand %@" = "展开%@";
 "Expand all" = "全部展开";
 "Filter" = "筛选";
+"Fold the disk overview" = "折叠磁盘概览";
 "Forget everything" = "清除所有记录";
 "Free" = "可用";
 "Free %@" = "清理 %@";
@@ -187,6 +189,7 @@
 "Other large folders" = "其他大型文件夹";
 "Over time" = "随时间变化";
 "Package managers" = "软件包管理器";
+"Panel height" = "面板高度";
 "Plan to free %@" = "腾出 %@ 的方案";
 "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "通过 uvx 启动的程序正在运行并使用此缓存，因此未做更改。请先退出这些程序，然后重试。";
 "Project build folders" = "项目构建文件夹";
@@ -223,6 +226,7 @@
 "Show in menu bar" = "在菜单栏中显示";
 "Show largest entries" = "显示最大的项目";
 "Show the commands that run as administrator" = "显示以管理员身份执行的命令";
+"Show the disk overview" = "显示磁盘概览";
 "Shrink" = "压缩";
 "Shrink %@ without deleting" = "压缩 %@ 而不删除";
 "Shrink %lld items" = "压缩 %lld 个项目";

@@ -104,12 +104,14 @@
 "Don't show this item again" = "Больше не показывать этот элемент";
 "Download" = "Загрузить";
 "Downloads again" = "Скачивается заново";
+"Drag to make the panel taller or shorter. Double-click to reset it." = "Перетащите, чтобы изменить высоту панели. Дважды нажмите, чтобы сбросить.";
 "Empty folder" = "Пустая папка";
 "Empty the Trash…" = "Очистить Корзину…";
 "Everything this app can free is %@" = "Всё, что может освободить это приложение, — %@";
 "Expand %@" = "Развернуть %@";
 "Expand all" = "Развернуть все";
 "Filter" = "Фильтр";
+"Fold the disk overview" = "Свернуть обзор диска";
 "Forget everything" = "Забыть всё";
 "Free" = "Свободно";
 "Free %@" = "Освободить %@";
@@ -187,6 +189,7 @@
 "Other large folders" = "Другие крупные папки";
 "Over time" = "Со временем";
 "Package managers" = "Менеджеры пакетов";
+"Panel height" = "Высота панели";
 "Plan to free %@" = "План освобождения %@";
 "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "Запущены программы, открытые через uvx, и они используют этот кэш, поэтому он не тронут. Закройте их и повторите попытку.";
 "Project build folders" = "Папки сборки проектов";
@@ -223,6 +226,7 @@
 "Show in menu bar" = "Показывать в строке меню";
 "Show largest entries" = "Показать самые крупные объекты";
 "Show the commands that run as administrator" = "Показать команды, выполняемые от имени администратора";
+"Show the disk overview" = "Показать обзор диска";
 "Shrink" = "Сжать";
 "Shrink %@ without deleting" = "Сжать %@ без удаления";
 "Shrink %lld items" = "Сжать объекты: %lld";

@@ -104,12 +104,14 @@
 "Don't show this item again" = "Don't show this item again";
 "Download" = "Download";
 "Downloads again" = "Downloads again";
+"Drag to make the panel taller or shorter. Double-click to reset it." = "Drag to make the panel taller or shorter. Double-click to reset it.";
 "Empty folder" = "Empty folder";
 "Empty the Trash…" = "Empty the Trash…";
 "Everything this app can free is %@" = "Everything this app can free is %@";
 "Expand %@" = "Expand %@";
 "Expand all" = "Expand all";
 "Filter" = "Filter";
+"Fold the disk overview" = "Fold the disk overview";
 "Forget everything" = "Forget everything";
 "Free" = "Free";
 "Free %@" = "Free %@";
@@ -187,6 +189,7 @@
 "Other large folders" = "Other large folders";
 "Over time" = "Over time";
 "Package managers" = "Package managers";
+"Panel height" = "Panel height";
 "Plan to free %@" = "Plan to free %@";
 "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again.";
 "Project build folders" = "Project build folders";
@@ -223,6 +226,7 @@
 "Show in menu bar" = "Show in menu bar";
 "Show largest entries" = "Show largest entries";
 "Show the commands that run as administrator" = "Show the commands that run as administrator";
+"Show the disk overview" = "Show the disk overview";
 "Shrink" = "Shrink";
 "Shrink %@ without deleting" = "Shrink %@ without deleting";
 "Shrink %lld items" = "Shrink %lld items";

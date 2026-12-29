@@ -104,12 +104,14 @@
 "Don't show this item again" = "Ne plus afficher cet élément";
 "Download" = "Télécharger";
 "Downloads again" = "Se télécharge à nouveau";
+"Drag to make the panel taller or shorter. Double-click to reset it." = "Faites glisser pour agrandir ou réduire le panneau. Double-cliquez pour rétablir sa hauteur.";
 "Empty folder" = "Dossier vide";
 "Empty the Trash…" = "Vider la corbeille…";
 "Everything this app can free is %@" = "Tout ce que cette app peut libérer fait %@";
 "Expand %@" = "Développer %@";
 "Expand all" = "Tout développer";
 "Filter" = "Filtrer";
+"Fold the disk overview" = "Replier l'aperçu du disque";
 "Forget everything" = "Tout oublier";
 "Free" = "Libre";
 "Free %@" = "Libérer %@";
@@ -187,6 +189,7 @@
 "Other large folders" = "Autres dossiers volumineux";
 "Over time" = "Au fil du temps";
 "Package managers" = "Gestionnaires de paquets";
+"Panel height" = "Hauteur du panneau";
 "Plan to free %@" = "Plan pour libérer %@";
 "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "Des programmes lancés avec uvx sont en cours d’exécution et utilisent ce cache : il n’a pas été touché. Quittez-les, puis réessayez.";
 "Project build folders" = "Dossiers de build de projets";
@@ -223,6 +226,7 @@
 "Show in menu bar" = "Afficher dans la barre des menus";
 "Show largest entries" = "Afficher les entrées les plus volumineuses";
 "Show the commands that run as administrator" = "Afficher les commandes exécutées en tant qu'administrateur";
+"Show the disk overview" = "Afficher l'aperçu du disque";
 "Shrink" = "Réduire";
 "Shrink %@ without deleting" = "Réduire %@ sans supprimer";
 "Shrink %lld items" = "Réduire %lld éléments";

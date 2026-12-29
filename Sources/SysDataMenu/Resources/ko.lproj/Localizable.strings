@@ -104,12 +104,14 @@
 "Don't show this item again" = "이 항목 다시 표시 안 함";
 "Download" = "다운로드";
 "Downloads again" = "다시 다운로드됨";
+"Drag to make the panel taller or shorter. Double-click to reset it." = "드래그하여 패널 높이를 조절합니다. 두 번 클릭하면 초기화됩니다.";
 "Empty folder" = "빈 폴더";
 "Empty the Trash…" = "휴지통 비우기…";
 "Everything this app can free is %@" = "이 앱이 확보할 수 있는 전부는 %@입니다";
 "Expand %@" = "%@ 펼치기";
 "Expand all" = "모두 펼치기";
 "Filter" = "필터";
+"Fold the disk overview" = "디스크 개요 접기";
 "Forget everything" = "모든 기록 지우기";
 "Free" = "여유 공간";
 "Free %@" = "%@ 비우기";
@@ -187,6 +189,7 @@
 "Other large folders" = "기타 큰 폴더";
 "Over time" = "시간 흐름";
 "Package managers" = "패키지 관리자";
+"Panel height" = "패널 높이";
 "Plan to free %@" = "%@ 확보 계획";
 "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "uvx로 시작한 프로그램이 실행 중이며 이 캐시를 사용하고 있어 건드리지 않았습니다. 해당 프로그램을 종료한 후 다시 시도하세요.";
 "Project build folders" = "프로젝트 빌드 폴더";
@@ -223,6 +226,7 @@
 "Show in menu bar" = "메뉴 막대에 표시";
 "Show largest entries" = "가장 큰 항목 표시";
 "Show the commands that run as administrator" = "관리자 권한으로 실행되는 명령 표시";
+"Show the disk overview" = "디스크 개요 표시";
 "Shrink" = "축소";
 "Shrink %@ without deleting" = "%@ 삭제하지 않고 압축";
 "Shrink %lld items" = "%lld개 항목 축소";

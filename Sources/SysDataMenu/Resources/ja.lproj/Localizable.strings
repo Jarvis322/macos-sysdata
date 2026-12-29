@@ -104,12 +104,14 @@
 "Don't show this item again" = "この項目を今後表示しない";
 "Download" = "ダウンロード";
 "Downloads again" = "再ダウンロードが必要";
+"Drag to make the panel taller or shorter. Double-click to reset it." = "ドラッグしてパネルの高さを変更します。ダブルクリックで元に戻します。";
 "Empty folder" = "空のフォルダ";
 "Empty the Trash…" = "ゴミ箱を空にする…";
 "Everything this app can free is %@" = "このアプリで解放できるのはすべてで %@ です";
 "Expand %@" = "%@ を展開";
 "Expand all" = "すべて展開";
 "Filter" = "フィルタ";
+"Fold the disk overview" = "ディスクの概要を折りたたむ";
 "Forget everything" = "すべて消去";
 "Free" = "空き";
 "Free %@" = "%@ を解放";
@@ -187,6 +189,7 @@
 "Other large folders" = "その他の大きいフォルダ";
 "Over time" = "推移";
 "Package managers" = "パッケージマネージャ";
+"Panel height" = "パネルの高さ";
 "Plan to free %@" = "%@ を確保するプラン";
 "Programs started with uvx are running and using this cache, so it was left alone. Quit them, then try again." = "uvx で起動したプログラムが実行中でこのキャッシュを使用しているため、変更しませんでした。それらを終了してから、もう一度お試しください。";
 "Project build folders" = "プロジェクトのビルドフォルダ";
@@ -223,6 +226,7 @@
 "Show in menu bar" = "メニューバーに表示";
 "Show largest entries" = "最大の項目を表示";
 "Show the commands that run as administrator" = "管理者として実行されるコマンドを表示";
+"Show the disk overview" = "ディスクの概要を表示";
 "Shrink" = "縮小";
 "Shrink %@ without deleting" = "%@ を削除せずに圧縮";
 "Shrink %lld items" = "%lld 項目を縮小";
