@@ -219,12 +219,10 @@ struct MenuView: View {
                        model.freeBytes.byteString, model.safeAutoBytes.byteString)
         ) {
             if model.pendingItemIDs.isEmpty {
-                Button(L("Free %@", model.safeAutoBytes.byteString)) {
+                ProminentButton(title: L("Free %@", model.safeAutoBytes.byteString), tint: .orange) {
                     Task { await model.reclaimSafeNow() }
                 }
                 .controlSize(.small)
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
             } else {
                 ProgressView().controlSize(.small)
             }

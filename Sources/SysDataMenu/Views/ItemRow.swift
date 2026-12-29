@@ -172,7 +172,7 @@ struct ItemRow: View, Equatable {
                 // "in use" on every line. Composed as a single `Text`
                 // rather than an `HStack(alignment: .firstTextBaseline)` so
                 // layout never runs explicit-alignment queries across rows.
-                Text("\(Text(idle).font(.caption.weight(.medium)).foregroundStyle(.tertiary)) \(Text("·").foregroundStyle(.tertiary)) \(Text(item.detail))")
+                Text("\(Text(idle).font(.caption.weight(.medium))) \(Text("·")) \(Text(item.detail))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

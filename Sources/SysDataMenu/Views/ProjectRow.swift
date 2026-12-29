@@ -37,7 +37,7 @@ struct ProjectRow: View {
                     Label(L("Built this week: archiving frees this only until the next build."),
                           systemImage: "hammer")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

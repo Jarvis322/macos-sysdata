@@ -53,7 +53,7 @@ struct HistoryPanel: View {
                 .foregroundStyle(.secondary)
             Text(L("After a second scan this shows what grew, and whether anything you deleted came back."))
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
             Spacer()
