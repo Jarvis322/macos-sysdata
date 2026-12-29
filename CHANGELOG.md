@@ -5,6 +5,13 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.18.2 — 2026-12-29
+
+- **The rest of the faint text is readable too.** Small grey text, the
+  Safe and Review badges, growth figures and links now reach at least
+  4.5:1 in light and dark mode, whatever accent colour you use. The blue
+  and red buttons are slightly deeper so their white labels stand out.
+
 ## v1.18.1 — 2026-12-29
 
 - **Easier to read.** The labels on the orange "Free…" and green "Select
