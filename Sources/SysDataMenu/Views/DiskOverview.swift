@@ -172,19 +172,19 @@ struct DiskOverview: View, Equatable {
                 if let justFreed {
                     Label(L("Freed %@", justFreed.byteString), systemImage: "sparkles")
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Color.green.readable)
                         .symbolEffect(.bounce, value: justFreed)
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
                 }
                 Text(safe.byteString)
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.green.readable)
                     .contentTransition(.numericText(value: Double(safe)))
                     .minimumScaleFactor(0.6)
                 Text(L("safe to free now"))
                     .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .multilineTextAlignment(.center)
             }
             .lineLimit(1)
@@ -201,11 +201,11 @@ struct DiskOverview: View, Equatable {
                 Text(safe.byteString)
                     .font(.system(size: 17, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.green.readable)
                     .contentTransition(.numericText(value: Double(safe)))
                 Text(justFreed.map { L("Freed %@", $0.byteString) } ?? L("safe to free now"))
                     .font(.caption2)
-                    .foregroundStyle(justFreed == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.green))
+                    .foregroundStyle(justFreed == nil ? AnyShapeStyle(.readableSecondary) : AnyShapeStyle(Color.green.readable))
             }
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
@@ -230,7 +230,7 @@ struct DiskOverview: View, Equatable {
             Button(action: onFold) {
                 Image(systemName: isCompact ? "chevron.down" : "chevron.up")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .frame(width: 20, height: 20)
                     .contentShape(Rectangle())
             }
@@ -318,7 +318,7 @@ struct DiskOverview: View, Equatable {
                     }
                     .frame(width: 9, height: 9)
                 Text(title)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                 Spacer(minLength: 6)
                 Text(bytes.byteString)
                     .fontWeight(.semibold)
@@ -328,7 +328,7 @@ struct DiskOverview: View, Equatable {
             if let note {
                 Text(note)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .padding(.leading, 15)
             }
         }
@@ -381,7 +381,7 @@ struct DiskOverview: View, Equatable {
             HStack(spacing: 4) {
                 if showsGrowthArrow {
                     Image(systemName: "arrow.up.right")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.orange.readable)
                         .accessibilityHidden(true)
                 }
                 Text(pulse)
@@ -391,7 +391,7 @@ struct DiskOverview: View, Equatable {
                 foldButton
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.readableSecondary)
             .monospacedDigit()
         }
     }

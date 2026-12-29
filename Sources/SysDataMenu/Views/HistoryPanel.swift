@@ -48,12 +48,12 @@ struct HistoryPanel: View {
             Spacer()
             Image(systemName: "clock.arrow.circlepath")
                 .font(.largeTitle)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.readableSecondary)
             Text(L("Nothing to compare yet"))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.readableSecondary)
             Text(L("After a second scan this shows what grew, and whether anything you deleted came back."))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.readableSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
             Spacer()
@@ -71,7 +71,7 @@ struct HistoryPanel: View {
             if contributors.isEmpty {
                 Text(L("No single item stands out. Many small ones grew together."))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
             }
             ForEach(contributors, id: \.id) { entry in
                 row(
@@ -102,7 +102,7 @@ struct HistoryPanel: View {
         return VStack(alignment: .leading, spacing: 8) {
                 Text(L("Over time"))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                 Chart(scans, id: \.date) { scan in
                     AreaMark(
                         x: .value("Date", scan.date),
@@ -136,7 +136,7 @@ struct HistoryPanel: View {
                 if !freed.isEmpty {
                     Text(L("Freed, by day"))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.readableSecondary)
                     Chart(freed, id: \.day) { entry in
                         BarMark(
                             x: .value("Date", entry.day, unit: .day),
@@ -243,14 +243,14 @@ struct HistoryPanel: View {
                 Text(title).lineLimit(1)
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             Spacer(minLength: 8)
             Text(trailing)
                 .monospacedDigit()
-                .foregroundStyle(tint)
+                .foregroundStyle(tint.readable)
         }
         .padding(.vertical, 2)
     }
@@ -270,7 +270,7 @@ private struct HistoryCard<Content: View, Header: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             header()
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.readableSecondary)
             // Spaced rather than ruled: splitting arbitrary rows with lines
             // needs macOS 15, and this runs on 14.
             VStack(alignment: .leading, spacing: 10) {

@@ -19,25 +19,25 @@ struct ProjectRow: View {
                 }
                 Text(project.folder.abbreviatedPath)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(breakdown)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .monospacedDigit()
                     .lineLimit(2)
                 if let growth = project.weeklyGrowth, abs(growth) >= Self.noticeableGrowth {
                     Text(L("%@ this week", (growth > 0 ? "+" : "−") + abs(growth).byteString))
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(growth > 0 ? Color.orange : Color.secondary)
+                        .foregroundStyle((growth > 0 ? Color.orange : Color.secondary).readable)
                         .monospacedDigit()
                 }
                 if project.builtRecently {
                     Label(L("Built this week: archiving frees this only until the next build."),
                           systemImage: "hammer")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.readableSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -94,7 +94,7 @@ struct ProjectRow: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(tint.opacity(0.18), in: Capsule())
-            .foregroundStyle(tint)
+            .foregroundStyle(tint.readable)
             .fixedSize()
     }
 }

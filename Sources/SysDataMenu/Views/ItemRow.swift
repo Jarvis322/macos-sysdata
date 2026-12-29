@@ -174,12 +174,12 @@ struct ItemRow: View, Equatable {
                 // layout never runs explicit-alignment queries across rows.
                 Text("\(Text(idle).font(.caption.weight(.medium))) \(Text("·")) \(Text(item.detail))")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .lineLimit(2)
             } else {
                 Text(item.detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .lineLimit(2)
             }
         }
@@ -189,7 +189,7 @@ struct ItemRow: View, Equatable {
         VStack(alignment: .trailing, spacing: 1) {
             Text(item.sizeBytes?.byteString ?? "—")
                 .monospacedDigit()
-                .foregroundStyle(item.sizeBytes == nil ? .secondary : .primary)
+                .foregroundStyle(item.sizeBytes == nil ? .readableSecondary : .primary)
             if let change, change != 0 {
                 // Only growth and shrinkage since the previous scan. No
                 // comparison at all reads as nothing here rather than as
@@ -197,7 +197,7 @@ struct ItemRow: View, Equatable {
                 Text(change > 0 ? "+\(change.byteString)" : "−\(abs(change).byteString)")
                     .font(.caption2)
                     .monospacedDigit()
-                    .foregroundStyle(change > 0 ? Color.orange : Color.secondary)
+                    .foregroundStyle((change > 0 ? Color.orange : Color.secondary).readable)
             }
             if trend.count >= 3, trend.min() != trend.max() {
                 // Coloured by direction, like the overview's line: growth is
@@ -259,7 +259,7 @@ struct ItemRow: View, Equatable {
             if breakdown.isEmpty {
                 Text(L("Empty folder"))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(breakdown, id: \.url) { child in
@@ -274,7 +274,7 @@ struct ItemRow: View, Equatable {
                             Text(child.bytes.byteString)
                                 .font(.caption)
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.readableSecondary)
                         }
                     }
                 }
@@ -285,7 +285,7 @@ struct ItemRow: View, Equatable {
                     .controlSize(.mini)
                 Text(L("Measuring the largest entries…"))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
             }
             .task(id: item.id) {
                 guard let url = item.revealURL else { return }
@@ -312,7 +312,7 @@ struct ItemRow: View, Equatable {
         .padding(.horizontal, 6)
         .padding(.vertical, 1.5)
         .background(badgeColor.opacity(0.16), in: Capsule())
-        .foregroundStyle(badgeColor)
+        .foregroundStyle(badgeColor.readable)
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("Safety: %@", item.safety.label))
@@ -333,7 +333,7 @@ struct ItemRow: View, Equatable {
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(Color.accentColor.opacity(0.18), in: Capsule())
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Color.accentColor.readable)
             .fixedSize()
             .help(L("Nobody has changed this project's own files in %lld days.", idleDays ?? 0))
     }
@@ -455,7 +455,7 @@ struct ItemRow: View, Equatable {
                 .font(.headline)
             Text(item.detail)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.readableSecondary)
             Text(instructions)
                 .font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled)
@@ -516,7 +516,7 @@ private struct ShrinkAction: View {
         Label(L("Shrink"), systemImage: "arrow.down.right.and.arrow.up.left")
             .labelStyle(ShrinkLabelStyle(compact: compact))
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(Color.accentColor.readable)
             .padding(.horizontal, 7)
             .frame(height: 20)
             .background(Color.accentColor.opacity(0.14), in: Capsule())

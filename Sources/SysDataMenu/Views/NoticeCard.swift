@@ -19,9 +19,7 @@ struct NoticeCard<Trailing: View>: View {
                 if let message {
                     Text(message)
                         .font(.caption)
-                        // Secondary is under 4.5:1 on the tinted card in
-                        // light mode, and the panel shows what is behind it.
-                        .foregroundStyle(.primary.opacity(0.8))
+                        .foregroundStyle(.readableSecondary)
                         .monospacedDigit()
                         .fixedSize(horizontal: false, vertical: true)
                 }

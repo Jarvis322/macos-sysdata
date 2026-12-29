@@ -20,7 +20,7 @@ struct PresentationChoiceView: View {
                 .font(.title3.weight(.semibold))
             Text(L("The same panel either way: the menu bar keeps the size in sight, the window opens from Applications like any other app."))
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.readableSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
@@ -34,7 +34,7 @@ struct PresentationChoiceView: View {
             .padding(.top, 22)
             Text(L("You can change this any time in Settings."))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.readableSecondary)
                 .padding(.top, 14)
         }
         .padding(.horizontal, 28)

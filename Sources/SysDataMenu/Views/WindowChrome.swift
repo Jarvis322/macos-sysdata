@@ -212,7 +212,7 @@ struct ModeSwitch: View {
         } label: {
             Label(title, systemImage: symbol)
                 .font(.caption.weight(isOn ? .semibold : .regular))
-                .foregroundStyle(isOn ? .primary : .secondary)
+                .foregroundStyle(isOn ? Color.primary : .readableSecondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 5)
                 .background {

@@ -46,7 +46,7 @@ struct DeleteConfirmation: View {
             if let message {
                 Text(message)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if items.count > 1 {
@@ -116,7 +116,7 @@ struct DeleteConfirmation: View {
             Text(text)
         }
         .font(.caption2.weight(.medium))
-        .foregroundStyle(tint)
+        .foregroundStyle(tint.readable)
         .padding(.horizontal, 7)
         .padding(.vertical, 2)
         .background(tint.opacity(0.14), in: Capsule())
@@ -145,7 +145,7 @@ struct DeleteConfirmation: View {
                 }
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.readableSecondary)
             .monospacedDigit()
         }
     }
@@ -218,7 +218,7 @@ struct DeleteConfirmation: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.readableSecondary)
                 Spacer()
                 if showsPlan {
                     // Paths are long and the box scrolls, so reading the
@@ -228,7 +228,7 @@ struct DeleteConfirmation: View {
                               systemImage: copiedPlan ? "checkmark" : "doc.on.doc")
                     }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(copiedPlan ? Color.green : Color.accentColor)
+                    .foregroundStyle((copiedPlan ? Color.green : Color.accentColor).readable)
                     .accessibilityLabel(L("Copy the plan"))
                 }
             }
@@ -239,7 +239,7 @@ struct DeleteConfirmation: View {
                         ForEach(Array(plan.enumerated()), id: \.offset) { _, line in
                             Text(line)
                                 .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.readableSecondary)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -302,7 +302,7 @@ private struct ConfirmationItemRow: View {
             Text((item.sizeBytes ?? 0).byteString)
                 .font(.callout.weight(.medium))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.readableSecondary)
                 .frame(minWidth: 64, alignment: .trailing)
         }
         .padding(.horizontal, 10)
@@ -326,7 +326,7 @@ private struct DestinationOption: View {
                 HStack(spacing: 6) {
                     Image(systemName: symbol)
                         .font(.body)
-                        .foregroundStyle(isSelected ? tint : .secondary)
+                        .foregroundStyle((isSelected ? tint : .secondary).readable)
                     Text(title)
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
@@ -337,7 +337,7 @@ private struct DestinationOption: View {
                 }
                 Text(caption)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.readableSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -397,8 +397,8 @@ struct PanelButtonStyle: ButtonStyle {
     private var fill: AnyShapeStyle {
         switch kind {
         case .secondary: AnyShapeStyle(.quaternary)
-        case .primary: AnyShapeStyle(Color.accentColor.gradient)
-        case .destructive: AnyShapeStyle(Color.red.gradient)
+        case .primary: AnyShapeStyle(Color.accentColor.underWhite)
+        case .destructive: AnyShapeStyle(Color.red.underWhite)
         }
     }
 }
@@ -410,7 +410,7 @@ private struct RecoveryLabel: View {
     var body: some View {
         Label(recovery.label, systemImage: recovery.symbol)
             .font(.caption)
-            .foregroundStyle(tint)
+            .foregroundStyle(tint.readable)
             .lineLimit(1)
     }
 
