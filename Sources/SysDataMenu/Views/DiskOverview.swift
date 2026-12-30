@@ -259,7 +259,8 @@ struct DiskOverview: View, Equatable {
 
     private func actions(planTitle: Bool) -> some View {
         HStack(spacing: 8) {
-            ProminentButton(title: allSafeSelected ? L("Deselect safe") : L("Select safe"), tint: .green, action: onSelectSafe)
+            Button(allSafeSelected ? L("Deselect safe") : L("Select safe"), action: onSelectSafe)
+                .buttonStyle(PanelButtonStyle(kind: .tinted(.green), compact: true))
                 .disabled(!canSelectSafe)
                 .help(L("Select every item that is regenerated automatically"))
             Menu {

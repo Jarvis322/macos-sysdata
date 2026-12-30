@@ -364,10 +364,14 @@ private struct DestinationOption: View {
 /// or not the panel is the key window, and it never looks like the button
 /// beside it. Full width in the confirmation; `compact` sizes to the label
 /// for the selection tray.
+///
+/// The system's own filled button also darkens its fill in the light menu bar
+/// panel but not elsewhere, so no label colour is readable on it everywhere.
 struct PanelButtonStyle: ButtonStyle {
     /// `primary` is the filled accent button for an action that deletes
-    /// nothing, such as Shrink; red stays for what removes files.
-    enum Kind { case secondary, primary, destructive }
+    /// nothing, such as Shrink; red stays for what removes files. `tinted`
+    /// matches a button to the colour of what it acts on.
+    enum Kind: Equatable { case secondary, primary, destructive, tinted(Color) }
     let kind: Kind
     var compact = false
 
@@ -399,6 +403,7 @@ struct PanelButtonStyle: ButtonStyle {
         case .secondary: AnyShapeStyle(.quaternary)
         case .primary: AnyShapeStyle(Color.accentColor.underWhite)
         case .destructive: AnyShapeStyle(Color.red.underWhite)
+        case .tinted(let color): AnyShapeStyle(color.underWhite)
         }
     }
 }
