@@ -5,6 +5,15 @@ What changed in each release, and where it is worth saying, why.
 Versions up to and including v0.3.7 were released under the MIT License; see
 [LICENSE](LICENSE).
 
+## v1.18.3 — 2026-12-30
+
+- **White labels on every filled button.** In the light menu bar panel,
+  macOS darkened the green and orange buttons under their new black
+  labels. The app now draws both itself, deep enough for a white label
+  in light and dark mode.
+- **The caption in the ring is no longer cut.** "Safe to free now" takes
+  a second line in the languages that need one.
+
 ## v1.18.2 — 2026-12-29
 
 - **The rest of the faint text is readable too.** Small grey text, the
