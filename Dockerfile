@@ -8,6 +8,11 @@ server {
     server_tokens off;
     absolute_redirect off;
 
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+
     gzip on;
     gzip_vary on;
     gzip_comp_level 6;
