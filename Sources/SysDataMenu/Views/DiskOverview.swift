@@ -185,6 +185,9 @@ struct DiskOverview: View, Equatable {
                 Text(L("safe to free now"))
                     .font(.system(size: 9))
                     .foregroundStyle(.readableSecondary)
+                    // Too long for one line in some languages.
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
                     .multilineTextAlignment(.center)
             }
             .lineLimit(1)
